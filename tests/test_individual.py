@@ -1,6 +1,7 @@
 """Analytic checks of vanilla ISC and the two-stage donor restriction."""
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from pysynth import IndividualSC, Panel, TwoStageIndividualSC
@@ -150,3 +151,118 @@ def test_two_stage_order_survives_nonrepresentable_squared_distances(scale):
     fit = TwoStageIndividualSC(n_neighbors=1).fit(panel)
     assert fit.metadata["selected_donors"] == [1]
     np.testing.assert_array_equal(fit.weights, [0, 1])
+
+
+@pytest.mark.parametrize("scale", [1e-180, 1e-160, 1e180])
+def test_geometrically_distinct_adjacent_extreme_donors_are_never_tied(scale):
+    # The larger distance is first. Log-distance ranking gives them the same key.
+    panel = Panel([[np.nextafter(scale, np.inf), scale, 0], [0, 0, 0], [0, 4, 5]], 2, 2)
+    fit = TwoStageIndividualSC(n_neighbors=1).fit(panel)
+    assert fit.metadata["selected_donors"] == [1]
+    assert fit.metadata["distance_ordering"] == "exact"
+    assert fit.att == 1.0
+
+
+def test_explicit_event_offsets_align_skipped_waves_and_keep_the_person_att():
+    first = Panel(
+        [[0, 0], [0, 0], [0, 2], [0, 8]],
+        1,
+        2,
+        times=[2018, 2019, 2020, 2022],
+        units=["A", "first"],
+    )
+    second = Panel(
+        [[0, 0], [0, 0], [0, 4], [0, 6], [0, 10]],
+        1,
+        2,
+        times=[2011, 2012, 2013, 2014, 2015],
+        units=["B", "second"],
+    )
+    model = TwoStageIndividualSC(n_neighbors=1)
+    cases = {"first": first, "second": second}
+    weights = {"first": 1, "second": 3}
+    events = {
+        "first": pd.Series(first.times - 2020, index=first.times).iloc[::-1],
+        "second": [-2, -1, 0, 1, 2],
+    }
+    result = model.fit_many(cases, person_weights=weights, event_times=events)
+    np.testing.assert_array_equal(result.summary.n, [2, 2, 2, 1, 2])
+    np.testing.assert_array_equal(result.summary.weight_sum, [4, 4, 4, 3, 4])
+    np.testing.assert_allclose(result.summary.effect, [0, 0, 3.5, 6, 9.5])
+    positional = model.fit_many(cases, person_weights=weights)
+    assert positional.summary.loc[1, "effect"] == 6.5
+    assert result.att == positional.att == pytest.approx(6.25)
+
+
+@pytest.mark.parametrize(
+    "offsets",
+    [
+        {},
+        {"first": [-1, 0, 1]},
+        {"first": [-1, -1, 0]},
+        {"first": [-2, -1, 0.5]},
+        {"first": [0, 1]},
+        {"first": [-2, -1, False]},
+        {"first": np.array([-2, -1, 0], dtype="timedelta64[D]")},
+        {"first": pd.Series([-2, -1, 0], index=[0, 1, 3])},
+    ],
+)
+def test_invalid_event_times_raise_before_fitting(individual_panel, offsets):
+    with pytest.raises(ValueError, match="event_times|Event-time dates"):
+        TwoStageIndividualSC(n_neighbors=1).fit_many(
+            {"first": individual_panel}, event_times=offsets
+        )
+
+
+def test_weighted_effect_avoids_overflow_in_products():
+    panel = Panel([[1, 1], [2, 2], [1, 101]], 1, 2)
+    fit = TwoStageIndividualSC(n_neighbors=1).fit_many(
+        {"a": panel, "b": panel},
+        person_weights={"a": 1e307, "b": 2e307},
+    )
+    assert fit.att == pytest.approx(100)
+    assert fit.summary.loc[0, "effect"] == pytest.approx(100)
+    assert fit.summary.loc[0, "weight_sum"] == pytest.approx(3e307)
+
+
+def test_labelled_matching_features_align_donors_and_time():
+    panel = Panel(
+        [[1, 1, 1], [1, 1, 1], [20, -20, 0]], 2, 2, times=[1999, 2000, 2001], units=["A", "B", "Z"]
+    )
+    covariate = pd.DataFrame([[0, 10, 0], [1, 11, 1]], index=panel.times[:2], columns=panel.units)
+    shuffled = covariate.loc[[2000, 1999], ["B", "A", "Z"]]
+    result = TwoStageIndividualSC(n_neighbors=1).fit(panel, predictors={"x": shuffled})
+    fixed = TwoStageIndividualSC(n_neighbors=1, backend="fixed_metric").fit(
+        panel, features=shuffled
+    )
+    for fit in (fixed, result):
+        assert fit.metadata["selected_donors"] == ["A"]
+        assert fit.att == -20
+
+
+def test_object_covariate_cannot_discard_a_complex_component(individual_panel):
+    covariate = individual_panel.y[:2].astype(object)
+    covariate[0, 0] = np.complex128(1j)
+    with pytest.raises(ValueError, match="observed real"):
+        TwoStageIndividualSC(n_neighbors=1).fit(individual_panel, predictors={"x": covariate})
+
+
+@pytest.mark.parametrize("alteration", ["post", "duplicate_dates", "wrong_unit", "duplicate_units"])
+@pytest.mark.parametrize("model", [IndividualSC(), TwoStageIndividualSC(n_neighbors=1)])
+def test_mislabeled_predictors_cannot_include_posttreatment_or_other_units(
+    individual_panel,
+    alteration,
+    model,
+):
+    panel = individual_panel
+    value = pd.DataFrame(panel.y[:2], index=panel.times[:2], columns=panel.units)
+    if alteration == "post":
+        value.index = panel.times[-2:]
+    elif alteration == "duplicate_dates":
+        value.index = [panel.times[0], panel.times[0]]
+    elif alteration == "wrong_unit":
+        value.columns = ["A", "B", "other", "treated"]
+    else:
+        value.columns = ["A", "B", "B", "treated"]
+    with pytest.raises(ValueError, match="panel labels"):
+        model.fit(panel, predictors={"covariate": value})

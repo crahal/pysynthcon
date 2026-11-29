@@ -96,6 +96,12 @@ singular-value cutoff (`threshold`). The notebooks use rank 3 and ridge 0.1
 as an illustration. A `Panel` contains complete observations, so the paper’s
 observation probability is one and recorded zeros are observed values.
 
+The ridge regression runs in the retained right-singular-vector basis. A
+component of the donor weights orthogonal to that basis changes neither the
+fitted pre-period path nor predictions, and increases the squared norm. This
+gives the same ridge solution (the minimum-norm solution at zero penalty)
+using a penalty matrix sized by the retained rank, even for a wide donor pool.
+
 ## SCUL
 
 `SCUL()` executes the [original Hollingsworth–Wing R
@@ -190,11 +196,42 @@ donors receive distinct optimizer columns, then their weights are summed back
 to the original donor identities before averaging. Metadata retains donor
 samples, each draw's ATT, predictor weights, and package versions.
 
-For multiple cases, use `fit_many(panels, predictors=case_predictors,
-person_weights=weights)`. Each dictionary is keyed by the same case IDs; the
-predictor value for a case is its own named matrix dictionary. Effects align
-by event time, and the overall ATT averages the case means with the supplied
-person weights, rather than overweighting people observed for more periods.
+For multiple treated people, `fit_many` takes case-keyed panels, optional
+case-keyed predictor groups, and optional positive person weights. A predictor
+DataFrame uses calendar dates as its index and panel unit identifiers as
+columns. The fitter aligns those labels and requires every pretreatment
+date and unit exactly once. NumPy matrices use panel order.
+
+By default event offsets count observed visits. For surveys with missed
+waves, pass offsets in the same time unit for every person. For example, with
+integer calendar years:
+
+```python
+import pandas as pd
+from pysynth import TwoStageIndividualSC
+
+events = {
+    person: pd.Series(p.times - p.times[p.n_pre], index=p.times)
+    for person, p in panels.items()
+}
+result = TwoStageIndividualSC(n_neighbors=50).fit_many(
+    panels, predictors=case_predictors, person_weights=weights, event_times=events,
+)
+print(result.summary[["effect", "n", "weight_sum"]])
+print(result.att)
+```
+
+Each offset sequence must increase strictly and equal zero at the first
+treated observation. A survey respondent observed at onset and two years
+later contributes to offsets 0 and 2. The event-time mean divides by the
+sum of weights of the people actually observed at that offset. The overall
+ATT averages each person’s observed post-treatment mean with their supplied
+person weight. A longer follow-up gives that person more observed effects
+within their own mean. The source care study constructs event time by
+subtracting each person’s treatment year. Its survey-weighted analyses can
+use year-specific weights, while this API takes one case weight per person.
+[Authors’ case construction](https://github.com/centre-for-care/costofcare/blob/6e7537d67b86fb08709d35b035c9ee9f45e83e93/src/utils.py)
+
 The R donor-sampling stream advances through cases in their supplied order,
 as in the original parallel ISC script. The state is saved immediately after
 sampling, before MSCMT sets its optimizer seed; numerical optimization cannot

@@ -1,6 +1,9 @@
 """Individual synthetic controls and event-time aggregation."""
 
+import math
 from dataclasses import dataclass, field
+from fractions import Fraction
+from numbers import Integral
 from typing import ClassVar, Mapping
 
 import numpy as np
@@ -10,6 +13,87 @@ from ._optim import simplex_fit
 from ._r import run_reference
 from .panel import Panel
 from .results import Estimate, make_estimate
+
+
+def _positions(labels, required, name):
+    if labels.is_unique and len(labels) == len(required):
+        positions = labels.get_indexer(required)
+        if np.all(positions >= 0):
+            return positions
+    raise ValueError(f"{name} must match the panel labels exactly")
+
+
+def _design_matrix(panel, values, *, series):
+    """Align labelled matrices before any screening, fitting or ndarray coercion."""
+    if isinstance(values, pd.DataFrame):
+        columns = _positions(
+            values.columns, pd.Index(panel.units, tupleize_cols=False), "Unit columns"
+        )
+        rows = (
+            _positions(values.index, panel.times[: panel.n_pre], "Predictor dates")
+            if series
+            else slice(None)
+        )
+        values = values.iloc[rows, columns]
+    raw = np.asanyarray(values)
+    if (
+        np.ma.is_masked(raw)
+        or raw.dtype.kind in "cmM"
+        or (
+            raw.dtype.kind == "O"
+            and any(
+                isinstance(value, (complex, np.complexfloating, np.datetime64, np.timedelta64))
+                for value in raw.flat
+            )
+        )
+    ):
+        raise ValueError("Predictors and features must contain observed real values")
+    matrix = np.asarray(raw, dtype=float)
+    n_cols = len(panel.units)
+    if series:
+        if matrix.shape != (panel.n_pre, n_cols) or not np.isfinite(matrix).all():
+            raise ValueError("Each predictor must be a finite n_pre-by-units matrix in Panel order")
+    elif (
+        matrix.ndim != 2
+        or matrix.shape[1] != n_cols
+        or not len(matrix)
+        or not np.isfinite(matrix).all()
+    ):
+        raise ValueError("features must be a finite rows-by-units matrix in Panel unit order")
+    return matrix
+
+
+def _predictor_groups(panel, predictors):
+    groups = {}
+    for name, value in (predictors or {}).items():
+        if not isinstance(name, str) or not name or name == "outcome":
+            raise ValueError("Predictor names must be nonempty strings other than 'outcome'")
+        groups[name] = _design_matrix(panel, value, series=True)
+    return groups
+
+
+def _event_offsets(panel, values):
+    if isinstance(values, pd.Series):
+        values = values.iloc[_positions(values.index, panel.times, "Event-time dates")]
+    if np.ndim(values) != 1 or len(values) != len(panel.times) or np.ma.is_masked(values):
+        raise ValueError("event_times must supply one integer offset per panel observation")
+    offsets = list(values)
+    if any(
+        isinstance(e, (bool, np.bool_, np.timedelta64)) or not isinstance(e, Integral)
+        for e in offsets
+    ):
+        raise ValueError("event_times must contain integer offsets")
+    if offsets[panel.n_pre] != 0 or any(b <= a for a, b in zip(offsets, offsets[1:])):
+        raise ValueError("event_times must increase strictly and put zero at treatment onset")
+    return offsets
+
+
+def _weighted_mean(values, weights):
+    # Normalize within this event's contributing cases before multiplying
+    # by outcomes. Raw person weights can overflow an otherwise finite mean.
+    shares = weights / max(weights)
+    shares /= math.fsum(shares)
+    return math.fsum(shares * values)
 
 
 @dataclass
@@ -68,6 +152,8 @@ class IndividualSC:
         """Fit one case using all pretreatment observations.
 
         ``predictors`` maps names to n_pre-by-units arrays in Panel order.
+        For DataFrames, predictor date and unit labels are aligned to the panel.
+        Fixed-metric feature DataFrames align their unit columns only.
         MSCMT uses each series as one predictor-weight group without temporal
         aggregation; 2SISC's pysyncon backend matches their temporal means.
         The outcome group is always included. For fixed_metric,
@@ -108,26 +194,14 @@ class IndividualSC:
                 "MSCMT requires named time-series predictor groups; use predictors={name: matrix}. "
                 "features is only available with backend='fixed_metric'."
             )
-        groups = {}
-        for name, value in (predictors or {}).items():
-            if not isinstance(name, str) or not name or name == "outcome":
-                raise ValueError("Predictor names must be nonempty strings other than 'outcome'")
-            matrix = np.asarray(value, dtype=float)
-            if matrix.shape != (panel.n_pre, panel.y.shape[1]) or not np.isfinite(matrix).all():
-                raise ValueError(
-                    "Each predictor must be a finite n_pre-by-units matrix in Panel order"
-                )
-            groups[name] = matrix
-        design = panel.y[: panel.n_pre] if features is None else np.asarray(features, dtype=float)
+        groups = _predictor_groups(panel, predictors)
+        design = (
+            panel.y[: panel.n_pre]
+            if features is None
+            else _design_matrix(panel, features, series=False)
+        )
         if groups:
             design = np.vstack([design, *groups.values()])
-        if (
-            design.ndim != 2
-            or design.shape[1] != panel.y.shape[1]
-            or not len(design)
-            or not np.isfinite(design).all()
-        ):
-            raise ValueError("features must be a finite rows-by-units matrix in Panel unit order")
         x, target = design[:, : panel.n_control], design[:, -1]
         chosen, selection = self._select_donors(x, target)
         k = len(chosen)
@@ -227,11 +301,15 @@ class IndividualSC:
         *,
         person_weights: Mapping | None = None,
         predictors: Mapping | None = None,
+        event_times: Mapping | None = None,
     ) -> IndividualEstimate:
         """Fit case-specific panels, aligning periods by position relative to onset.
 
-        All panels must use the same temporal frequency. At each event time,
-        average only observed cases and report their count.
+        By default offsets count observations, assuming a common gap-free
+        frequency. For irregular visits, pass a mapping from each case to
+        integer offsets in a common time unit. A Series may be indexed by
+        calendar date in any order; arrays are positional. Each case must
+        have a zero at onset. Average only cases observed at each offset.
         ``predictors`` optionally maps each case key to its named pretreatment
         predictor matrices, as accepted by :meth:`fit`. Overall ATT is the
         weighted mean of each person's post-treatment mean, giving long
@@ -250,11 +328,25 @@ class IndividualSC:
             raise ValueError("person_weights must cover exactly the panel keys")
         if predictors is not None and set(predictors) != set(panels):
             raise ValueError("predictors must cover exactly the panel keys")
+        if event_times is not None and set(event_times) != set(panels):
+            raise ValueError("event_times must cover exactly the panel keys")
+        offsets = {
+            key: np.arange(len(panel.times)) - panel.n_pre
+            if event_times is None
+            else _event_offsets(panel, event_times[key])
+            for key, panel in panels.items()
+        }
         weights = {
             key: 1.0 if person_weights is None else float(person_weights[key]) for key in panels
         }
         if any(not np.isfinite(w) or w <= 0 for w in weights.values()):
             raise ValueError("person weights must be finite and strictly positive")
+        try:
+            math.fsum(weights.values())
+        except OverflowError as exc:
+            raise ValueError(
+                "Total person weight exceeds floating-point range; rescale the weights"
+            ) from exc
         fits, sampling_state = {}, None
         for key, panel in panels.items():
             fits[key], sampling_state = self._fit_case(
@@ -262,15 +354,22 @@ class IndividualSC:
                 predictors=None if predictors is None else predictors[key],
                 sampling_state=sampling_state,
             )
-        rows = []
-        for key, fit in fits.items():
-            for event, effect in zip(np.arange(len(fit.observed)) - fit.n_pre, fit.effects):
-                rows.append((event, effect, weights[key]))
+        rows = [
+            (event, effect, weights[key])
+            for key, fit in fits.items()
+            for event, effect in zip(offsets[key], fit.effects)
+        ]
         data = pd.DataFrame(rows, columns=["event_time", "effect", "weight"])
-        summary = data.groupby("event_time").agg(n=("effect", "size"), weight_sum=("weight", "sum"))
-        data["weighted_effect"] = data.effect * data.weight
-        summary["effect"] = data.groupby("event_time").weighted_effect.sum() / summary.weight_sum
-        att = sum(weights[key] * fit.att for key, fit in fits.items()) / sum(weights.values())
+        summaries = [
+            (event, len(group), math.fsum(group.weight), _weighted_mean(group.effect, group.weight))
+            for event, group in data.groupby("event_time", sort=True)
+        ]
+        summary = pd.DataFrame(
+            summaries, columns=["event_time", "n", "weight_sum", "effect"]
+        ).set_index("event_time")
+        att = _weighted_mean(
+            np.array([fit.att for fit in fits.values()]), np.array(list(weights.values()))
+        )
         return IndividualEstimate(fits, summary, float(att))
 
 
@@ -330,16 +429,7 @@ class TwoStageIndividualSC(IndividualSC):
                 "The published two-stage fit requires named time-series predictors; "
                 "features is only available with backend='fixed_metric'."
             )
-        groups = {}
-        for name, value in (predictors or {}).items():
-            if not isinstance(name, str) or not name or name == "outcome":
-                raise ValueError("Predictor names must be nonempty strings other than 'outcome'")
-            matrix = np.asarray(value, dtype=float)
-            if matrix.shape != (panel.n_pre, panel.y.shape[1]) or not np.isfinite(matrix).all():
-                raise ValueError(
-                    "Each predictor must be a finite n_pre-by-units matrix in Panel order"
-                )
-            groups[name] = matrix
+        groups = _predictor_groups(panel, predictors)
         design = np.vstack([panel.y[: panel.n_pre], *groups.values()])
         chosen, selection = self._select_donors(design[:, : panel.n_control], design[:, -1])
         predictor_order = sorted(["outcome", *groups])
@@ -423,26 +513,28 @@ class TwoStageIndividualSC(IndividualSC):
         with np.errstate(over="ignore", under="ignore"):
             difference = x - target[:, None]
             distances = np.sum(difference**2, axis=0)
-            order_by = distances
-            if not np.isfinite(distances).all() or np.any(
-                (distances == 0) & np.any(difference != 0, axis=0)
-            ):
-                # Norms preserve the ordering when squared distances overflow
-                # or underflow. Half-scale only when subtraction itself overflows.
-                if not np.isfinite(difference).all():
-                    difference = x * 0.5 - target[:, None] * 0.5
-                magnitude = np.max(np.abs(difference), axis=0)
-                nonzero = magnitude > 0
-                order_by = np.full(x.shape[1], -np.inf)
-                normalized = difference[:, nonzero] / magnitude[nonzero]
-                order_by[nonzero] = np.log(magnitude[nonzero]) + 0.5 * np.log(
-                    np.sum(normalized**2, axis=0)
-                )
         k = min(self.n_neighbors, x.shape[1])
-        chosen = np.sort(np.argsort(order_by, kind="stable")[:k])
+        exact_ordering = not np.isfinite(distances).all() or np.any(
+            (distances < np.finfo(float).tiny) & np.any(difference != 0, axis=0)
+        )
+        if exact_ordering:
+            # A log norm can round distinct donors to the same distance. Rank
+            # the original finite binary inputs exactly on this exceptional path.
+            target_exact = [Fraction.from_float(float(v)) for v in target]
+
+            def squared_distance(j):
+                return sum(
+                    (Fraction.from_float(float(v)) - t) ** 2 for v, t in zip(x[:, j], target_exact)
+                )
+
+            nearest = sorted(range(x.shape[1]), key=squared_distance)[:k]
+        else:
+            nearest = np.argsort(distances, kind="stable")[:k]
+        chosen = np.sort(nearest)
         return chosen, {
             "donor_selection": "nearest_neighbors",
             "n_neighbors": self.n_neighbors,
+            "distance_ordering": "exact" if exact_ordering else "float64",
             "squared_distances": [
                 float(value) if np.isfinite(value) else None for value in distances
             ],

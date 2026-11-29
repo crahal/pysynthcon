@@ -31,6 +31,14 @@ in rows**, controls in the first columns, and treated units in the remaining
 columns. This is transposed relative to R synthdid's outcome matrix. The
 matrix is copied and made read-only to prevent accidental input mutation.
 
+Panels store outcomes as 64-bit floating-point values. For large integer counts,
+an adjacent pair such as `2**53` and `2**53 + 1` can round to the same value.
+PySynthCon checks the supplied integers and accepts larger values when they are
+exactly representable. If the check fails, subtract a common integer baseline
+from all units and periods using integer arithmetic before constructing the
+panel. Choose a baseline that keeps the centered counts within the integer
+type’s range. Keep the baseline with the analysis to recover levels.
+
 ## Simultaneous treatment
 
 Pass `treated_units=[...]` to `from_frame` for a simultaneous treated block.
@@ -70,7 +78,11 @@ Calendar eligibility, age matching, survey weights and censoring are explicit
 caller decisions. `fit_many(..., person_weights=...)` supports strictly
 positive person weights. An event-time mean uses cases observed at that
 event time, so the composition can change across the curve. Counts and
-weight totals are always returned.
+weight totals are always returned. By default, event time counts observed
+rows. For annual panels with skipped years, pass
+`event_times={case: panel.times - onset[case] for case, panel in panels.items()}`
+to align by elapsed year. Use integer offsets in the same unit across cases,
+with zero at the first affected observation.
 
 For one case, use `fit(panel, predictors={"age": age, "education": education})`.
 Each array has `panel.n_pre` rows and columns in `panel.units` order. MSCMT
@@ -80,6 +92,8 @@ screens on the stacked, unscaled predictor series, then matches their temporal
 means through the authors' second-stage predictor specification. Scaling disparate variables
 is an explicit departure from the raw-distance reference. Only pretreatment
 measurements should be supplied.
+DataFrames can supply the same predictors in any order. Their row labels must
+match the pretreatment dates and their column labels must match the panel units.
 
 For several cases, pass a mapping of case identifiers to these predictor
 dictionaries through `fit_many(panels, predictors=case_predictors)`. Its keys
