@@ -34,7 +34,8 @@ notebook exports those bounds separately from its published replication targets.
 
 The pinned environment passed 637 tests with the academic downloads and local R
 reference checks enabled. A second NumPy, SciPy and Matplotlib environment
-passed 230 targeted tests. The local R installation also needed a repair:
+passed 230 targeted tests. A separate resize-and-export check covers the taller
+single-column annotation metrics in Matplotlib 3.11.2. The local R installation also needed a repair:
 Rglpk’s dynamic loader still referenced a deleted temporary GLPK build.
 [Local R verification](reference_backends.md)
 

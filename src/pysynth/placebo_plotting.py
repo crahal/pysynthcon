@@ -235,5 +235,6 @@ def plot_assignment_sensitivity(
                     LITERATURE,
                 )
 
+        fig._pysynth_inset_labels = [(ax, tuple(ax.texts))]
         _finish_figure(fig)
         return fig, ax

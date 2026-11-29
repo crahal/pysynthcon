@@ -1172,6 +1172,28 @@ def _wrap_measured(text, artist, renderer, width):
     return "\n".join(lines)
 
 
+def _fit_annotation_height(ax, labels, renderer):
+    """Keep data-anchored labels inside the axis using their rendered extents."""
+    frame = ax.get_window_extent(renderer)
+    margin = renderer.points_to_pixels(2)
+    overflow = outset = 0.0
+    for artist in labels:
+        if artist.axes is not ax or not artist.get_visible() or artist.xycoords != "data":
+            continue
+        y = ax.transData.transform(artist.xy)[1]
+        box = artist.get_window_extent(renderer)
+        overflow = max(overflow, box.y1 + margin - frame.y1, frame.y0 + margin - box.y0)
+        outset = max(outset, box.y1 - y, y - box.y0)
+    # Expanding symmetrically contracts anchors toward the axis midpoint.
+    # Text and its physical offset keep their size. The most restrictive
+    # anchor can use at least this many pixels on either side of the midpoint.
+    available = frame.height / 2 - outset - margin
+    if overflow > 0 and available > 0:
+        lo, hi = ax.get_ylim()
+        padding = (hi - lo) / 2 * overflow / available
+        ax.set_ylim(lo - padding, hi + padding)
+
+
 def _finish_figure(fig):
     """Fit captions using actual font metrics, including after a figure resize."""
     if getattr(fig, "_pysynth_caption_layout", None) is None:
@@ -1188,6 +1210,8 @@ def _finish_figure(fig):
             _layout_captions(fig)
         _layout_row_annotations(fig)
         _layout_annotations(fig)
+        for ax, labels in getattr(fig, "_pysynth_inset_labels", ()):
+            _fit_annotation_height(ax, labels, fig.canvas.get_renderer())
         if getattr(fig, "_pysynth_body_y_label", None) is not None:
             label, axes = fig._pysynth_body_y_label
             positions = [ax.get_position() for ax in axes if ax.get_visible()]

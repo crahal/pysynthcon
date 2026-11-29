@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from pysynth import Panel, placebo_test, plot_assignment_sensitivity
+from pysynth import Panel, placebo_test, plot_assignment_sensitivity, save_figure
 from pysynth.results import make_estimate
 
 pytest.importorskip("matplotlib")
@@ -100,5 +100,25 @@ def test_assignment_plot_crossing_near_equal_assignment_clears_the_curve():
         line = next(line for line in ax.lines if line.get_label() == "Upper bound")
         path = line.get_transform().transform_path(line.get_path())
         assert not path.intersects_bbox(text.get_window_extent(), filled=False)
+    finally:
+        plt.close(fig)
+
+
+def test_resized_export_makes_room_for_rendered_endpoint_labels(tmp_path):
+    fig, ax = plot_assignment_sensitivity(fixed_placebos())
+    try:
+        original_limits = ax.get_ylim()
+        fig.set_size_inches(3.5, 2.5)
+        endpoints = ax.texts[:2]
+        for text in endpoints:
+            text.set_fontsize(13)
+        ax.text(0.5, 0.9, "Custom note", transform=ax.transAxes)
+        save_figure(fig, tmp_path / "assignment.png")
+        fig.canvas.draw()
+        assert ax.get_ylim()[0] < original_limits[0]
+        assert ax.get_ylim()[1] > original_limits[1]
+        for text in endpoints:
+            box = text.get_window_extent()
+            assert ax.bbox.contains(*box.min) and ax.bbox.contains(*box.max)
     finally:
         plt.close(fig)
