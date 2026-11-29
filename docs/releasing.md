@@ -32,25 +32,31 @@ project name. The first successful upload through that publisher creates the
 project. A registered project can have zero release files and still use its
 project-level publisher. [Pending publishers](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
 
-If the beta upload ran before you configured its publisher, open **Actions**,
-select the `release.yml` run for **v0.1.0b2** and choose **Re-run jobs →
-Re-run failed jobs**.
-This reuses the verified distribution files from the successful build job.
-The same operation is available from a terminal signed into GitHub:
+## Verify a release or recover a failed upload
+
+The `0.1.0b2` wheel and source archive are live. Its tagged workflow reported
+a failure after uploading because the checksum step also expected two local
+signing attestations to appear in PyPI's list of distributions. The workflow
+on `main` compares the wheel and source archive. To verify this beta from a
+terminal, download the two original release assets into a new directory and
+compare their SHA-256 digests with the production PyPI release metadata.
+[PyPI release](https://pypi.org/project/pysynthcon/0.1.0b2/) · [GitHub release](https://github.com/crahal/pysynthcon/releases/tag/v0.1.0b2)
 
 ```bash
-gh run list --repo crahal/pysynthcon --workflow release.yml --limit 5
-gh run rerun RUN_ID --failed --repo crahal/pysynthcon
-gh run watch RUN_ID --repo crahal/pysynthcon --exit-status
+mkdir pysynthcon-beta-check && cd pysynthcon-beta-check
+release_url=https://github.com/crahal/pysynthcon/releases/download/v0.1.0b2
+curl -fLO "$release_url/pysynthcon-0.1.0b2-py3-none-any.whl"
+curl -fLO "$release_url/pysynthcon-0.1.0b2.tar.gz"
+curl -fsS https://pypi.org/pypi/pysynthcon/0.1.0b2/json -o release.json
+jq -er '.urls | select(length == 2) | .[] | "\(.digests.sha256)  \(.filename)"' release.json > SHA256SUMS
+sha256sum --check SHA256SUMS
 ```
 
-Replace `RUN_ID` with the number for the release run. If the original build
-artifacts have expired, an authorized maintainer can dispatch the workflow
-against the existing published GitHub release tag:
-
-```bash
-gh workflow run release.yml --repo crahal/pysynthcon --ref v0.1.0b2
-```
+For a future release with a publisher mismatch, correct the four fields above.
+Then use **Actions → Publish to PyPI → Re-run failed jobs** on that release run.
+GitHub reuses the original distribution files from the successful build job.
+If those artifacts have expired after a partial upload, recover the original
+release files and verify the already-published hashes before resuming.
 
 ## Connect Read the Docs
 
