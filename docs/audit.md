@@ -32,6 +32,12 @@ ratio of two, the attainable tail probabilities are 1/77 through 2/40. The
 notebook exports those bounds separately from its published replication targets.
 [Inference guide](inference.md#when-assignment-probabilities-may-differ) · [Firpo and Possebom](https://doi.org/10.1515/jci-2016-0026)
 
+The pinned environment passed 637 tests with the academic downloads and local R
+reference checks enabled. A second NumPy, SciPy and Matplotlib environment
+passed 230 targeted tests. The local R installation also needed a repair:
+Rglpk’s dynamic loader still referenced a deleted temporary GLPK build.
+[Local R verification](reference_backends.md)
+
 ## Re-audit of fits and inference designs
 
 - **A distant donor could hide an incorrect solution.** A treated series with pretreatment values `[0.9, 0]` can be matched exactly by weights 0.1 and 0.9 on donors with histories `[0, 0]` and `[1, 0]`. Adding an unused donor with history `[0, 1000]` caused the scaled solver to stop near equal weights. For post-treatment donor outcomes 0, 20 and 0 and a treated outcome of 18, that produced a spurious effect of +8. The solver now checks whether a feasible transfer between donors materially improves the original objective on the scale of the fitted donors. The exact match recovers an effect of zero. Transfers share the original iteration budget and appear in the diagnostics.

@@ -44,6 +44,16 @@ is needed by MSCMT's package namespace; if absent, its normal CRAN installation
 also installs its nonnumerical dependencies. Record the printed `sessionInfo()`
 when archiving a complete computing environment.
 
+For a separately built Linux R library, keep GLPK and its runtime dependencies
+in a persistent location. An Rglpk binary linked to a temporary build directory
+can install successfully and fail later with a missing `libglpk.so.40`.
+From the checkout, verify that the package loader and the native solver both
+work in a fresh process:
+
+```sh
+Rscript --vanilla -e '.libPaths(c(normalizePath(".r-library"), .libPaths())); library(MSCMT); stopifnot(Rglpk::Rglpk_solve_LP(1, matrix(1, 1, 1), ">=", 2)$optimum == 2)'
+```
+
 The default `.r-library` is discovered when running from the checkout root.
 From another working directory, select its absolute path:
 
