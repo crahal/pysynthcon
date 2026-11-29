@@ -4,7 +4,7 @@ Use Python 3.10 or later. The PyPI distribution is `pysynthcon` and the
 Python import is `pysynth`. For the 0.1 beta and its plotting functions, run
 
 ```bash
-python -m pip install "pysynthcon[plot]==0.1.0b4"
+python -m pip install "pysynthcon[plot]==0.1.0b5"
 ```
 
 The [worked examples](examples.rst) include executed estimates and figures.
