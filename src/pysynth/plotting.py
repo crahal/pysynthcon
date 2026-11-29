@@ -32,6 +32,13 @@ _FONT_FACES = (
 )
 
 
+def _check_post_periods(estimate, expected):
+    if expected is not None and not estimate.observed.index[estimate.n_pre :].equals(
+        pd.Index(expected, tupleize_cols=False)
+    ):
+        raise ValueError("The comparison requires the complete source post-treatment calendar")
+
+
 @dataclass(frozen=True)
 class LiteratureBenchmark:
     """A sourced literature result, separate from the estimates being plotted.
@@ -42,7 +49,8 @@ class LiteratureBenchmark:
     a mean effect in the plot's outcome units, with the *same* averaging window.
     In that case ``window`` must give the first and last post-treatment index
     labels. Omit both for a percentage headline on a level-scale figure.
-    Numeric guides are never drawn on outcome-level or RMSE axes.
+    Numeric guides are never drawn on outcome-level or RMSE axes. Supply
+    ``post_periods`` to require the source's exact post-treatment time labels.
     """
 
     headline: str
@@ -52,6 +60,7 @@ class LiteratureBenchmark:
     value: float | None = None
     window: tuple | None = None
     label: str = "Published result"
+    post_periods: tuple | None = field(default=None, repr=False)
 
     def __post_init__(self):
         for name in ("headline", "citation", "source_url", "context", "label"):
@@ -79,6 +88,8 @@ class ReferenceComparison:
     Set ``comparable=False`` for a qualitative headline that accompanies a
     related calculation. Its difference is undefined. Only the identical
     Estimate object receives a numeric guide for a comparable statistic.
+    Optional ``post_periods`` specifies the full study post-treatment calendar;
+    ``window`` selects the relevant statistic within it.
     """
 
     label: str
@@ -96,6 +107,7 @@ class ReferenceComparison:
     source_label: str = "Published"
     window_label: str | None = None
     comparable: bool = True
+    post_periods: tuple | None = field(default=None, repr=False)
 
     def __post_init__(self):
         for name in ("label", "units", "citation", "source_url", "context", "source_label"):
@@ -120,6 +132,7 @@ class ReferenceComparison:
 
     def _positions(self):
         _validate(self.estimate)
+        _check_post_periods(self.estimate, self.post_periods)
         if not isinstance(self.window, tuple) or len(self.window) != 2:
             raise ValueError("reference window must contain two index labels")
         positions = self.estimate.observed.index.get_indexer(self.window)
@@ -705,6 +718,7 @@ def _validate_benchmark(benchmark, estimate):
         return
     if not isinstance(benchmark, LiteratureBenchmark):
         raise TypeError("benchmark must be a LiteratureBenchmark")
+    _check_post_periods(estimate, benchmark.post_periods)
     if benchmark.value is not None:
         index = estimate.observed.index
         positions = index.get_indexer(benchmark.window)

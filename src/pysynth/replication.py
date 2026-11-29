@@ -18,7 +18,31 @@ from .backends import (
 )
 from .datasets import DATASETS
 from .plotting import LiteratureBenchmark, ReferenceComparison
+from .results import Estimate
 from .sdid import SyntheticDID
+
+_STUDY_CALENDARS = {
+    "california": range(1970, 2001),
+    "basque": range(1960, 1998),
+    "germany": range(1960, 2004),
+    "kansas": tuple(np.arange(1990, 2016.25, 0.25)),
+}
+
+
+def _post_periods(name):
+    return tuple(time for time in _STUDY_CALENDARS[name] if time >= DATASETS[name].treatment_time)
+
+
+def _has_study_calendar(name, estimate):
+    if not isinstance(estimate, Estimate):
+        raise TypeError("Historical study comparisons require a fitted Estimate")
+    times = _STUDY_CALENDARS[name]
+    return (
+        np.array_equal(estimate.observed.index, times)
+        and estimate.observed.index.equals(estimate.counterfactual.index)
+        and estimate.n_pre == np.searchsorted(times, DATASETS[name].treatment_time)
+    )
+
 
 LITERATURE_BENCHMARKS = {
     "california": LiteratureBenchmark(
@@ -28,12 +52,14 @@ LITERATURE_BENCHMARKS = {
         context="No-covariate SDID; other estimators need not match this value.",
         value=-15.6,
         window=(1989, 2000),
+        post_periods=_post_periods("california"),
     ),
     "basque": LiteratureBenchmark(
         headline="SCM: approximately 10% lower GDP per capita",
         citation="Abadie & Gardeazabal (2003), p. 117 · 1980s–1990s",
         source_url="https://economics.mit.edu/sites/default/files/publications/The%20Economic%20Costs%20of%20Conflict.pdf#page=5",
         context="Proportional headline; not a dollar ATT. No numeric guide is drawn on these level-scale axes.",
+        post_periods=_post_periods("basque"),
     ),
     "germany": LiteratureBenchmark(
         headline="SCM mean effect: approximately −1,600 US$ per capita",
@@ -42,6 +68,7 @@ LITERATURE_BENCHMARKS = {
         context="PPP current US$ (2025 erratum). Historical covariate specification differs from comparison fits.",
         value=-1600,
         window=(1990, 2003),
+        post_periods=_post_periods("germany"),
     ),
     "kansas": LiteratureBenchmark(
         headline="Ridge ASCM mean effect: −0.0401 log points",
@@ -51,6 +78,7 @@ LITERATURE_BENCHMARKS = {
         value=-0.0401,
         window=(2012.25, 2016.0),
         label="Authors’ reference",
+        post_periods=_post_periods("kansas"),
     ),
 }
 
@@ -131,7 +159,8 @@ def california_paper_inference(panel, estimate):
 def reference_comparisons(name, reference, *, additional=None):
     """Bind sourced results to their reproduced historical specifications.
 
-    Values are recomputed on each source window. Approximate paper headlines
+    Each fit must include the study's complete calendar and original treatment
+    date. Values are recomputed on each source window. Approximate paper headlines
     and numerical reproductions of authors’ specifications are identified separately. California
     accepts optional ``additional={"SC": sc_estimate, "DID": did_estimate}``;
     SC must be the synthdid paper's SC specification, not an arbitrary SCM fit.
@@ -142,8 +171,18 @@ def reference_comparisons(name, reference, *, additional=None):
         raise ValueError(f"Unknown replication: {name}")
     if additional and (name != "california" or set(additional) - {"SC", "DID"}):
         raise ValueError("additional references support California SC and DID only")
+    for fit in (reference, *(additional or {}).values()):
+        if not _has_study_calendar(name, fit):
+            raise ValueError(f"{name} comparison requires its complete historical outcome window")
+        if fit is not reference and not np.array_equal(fit.observed, reference.observed):
+            raise ValueError(f"{name} reference specifications must share observed outcomes")
     source = LITERATURE_BENCHMARKS[name]
-    common = dict(estimate=reference, citation=source.citation, source_url=source.source_url)
+    common = dict(
+        estimate=reference,
+        citation=source.citation,
+        source_url=source.source_url,
+        post_periods=source.post_periods,
+    )
     if name == "california":
         comparisons = [
             ReferenceComparison(
@@ -163,6 +202,7 @@ def reference_comparisons(name, reference, *, additional=None):
                         estimate=additional[method],
                         reference=value,
                         window=(1989, 2000),
+                        post_periods=source.post_periods,
                         units="packs per capita",
                         citation=source.citation,
                         source_url=source.source_url,
@@ -188,6 +228,7 @@ def reference_comparisons(name, reference, *, additional=None):
     if name == "basque":
         original_synth = dict(
             estimate=reference,
+            post_periods=source.post_periods,
             citation="Paper Table 3 specification · Synth 1.1-10 independent R run",
             source_url="https://economics.mit.edu/sites/default/files/publications/The%20Economic%20Costs%20of%20Conflict.pdf#page=4",
             source_label="Original R software",
@@ -396,20 +437,9 @@ def check_replication(name, result):
     """
     # A matching scalar cannot establish a replication if its averaging
     # sample differs. Pandas also skips missing observations in mean().
-    calendars = {
-        "california": np.arange(1970, 2001),
-        "basque": np.arange(1960, 1998),
-        "germany": np.arange(1960, 2004),
-        "kansas": np.arange(1990, 2016.25, 0.25),
-    }
-    if name not in calendars:
+    if name not in _STUDY_CALENDARS:
         raise ValueError(f"Unknown replication: {name}")
-    times = calendars[name]
-    if (
-        not np.array_equal(result.observed.index, times)
-        or not result.observed.index.equals(result.counterfactual.index)
-        or result.n_pre != np.searchsorted(times, DATASETS[name].treatment_time)
-    ):
+    if not _has_study_calendar(name, result):
         raise AssertionError(f"{name} replication requires its complete historical outcome window")
     if name == "california":
         value, target, tolerance = result.att, -15.603827872733849, 1e-6

@@ -13,6 +13,12 @@ documents units, timing, scale and export conventions. Post-period shading marks
 
 ## Literature annotations
 
+The study-specific reference comparisons check every annual or quarterly label
+and the original treatment date. For example, omitting 1994 from California
+would change the 1989–2000 average even though both endpoints were present.
+For a custom comparison on irregular dates, pass the source's exact
+`post_periods` to `ReferenceComparison` or `LiteratureBenchmark`.
+
 The twelve reference/comparison figures annotate source values and their
 matched reproductions directly beside curves, effect panels or ATT rows.
 Signed differences use the same statistic and evaluation window; these

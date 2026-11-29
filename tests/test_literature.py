@@ -123,6 +123,43 @@ def test_kansas_uses_author_vignette_not_a_paper_printed_headline():
     assert "7e70072232fe75057aa8b5d7af08c7e1aef53ae8" in comparison.source_url
 
 
+@pytest.mark.parametrize(
+    "name,times,n_pre,omitted",
+    [
+        ("california", range(1970, 2001), 19, 1994),
+        ("kansas", np.arange(1990, 2016.25, 0.25), 89, 2013.75),
+        ("basque", range(1960, 1998), 10, 1984),
+        ("germany", range(1960, 2004), 30, 1996),
+    ],
+)
+def test_source_annotations_reject_missing_interior_period(name, times, n_pre, omitted):
+    from pysynth import plot_paths
+
+    fit = reference_fit(pd.Index(times), n_pre)
+    references = reference_comparisons(name, fit)
+    # Endpoints survive, so an endpoint-only check would silently reweight
+    # both level effects and the Basque mean of annual percentage effects.
+    fit.observed = fit.observed.drop(omitted)
+    fit.counterfactual = fit.counterfactual.drop(omitted)
+    with pytest.raises(ValueError, match="complete historical outcome window"):
+        reference_comparisons(name, fit)
+    with pytest.raises(ValueError, match="complete source post-treatment calendar"):
+        reference_comparison_table(references)
+    with pytest.raises(ValueError, match="complete source post-treatment calendar"):
+        plot_paths(fit, benchmark=LITERATURE_BENCHMARKS[name])
+
+
+def test_california_source_comparison_checks_additional_fits():
+    times = pd.Index(range(1970, 2001))
+    baseline = reference_fit(times, 19)
+    with pytest.raises(ValueError, match="complete historical outcome window"):
+        reference_comparisons("california", baseline, additional={"SC": reference_fit(times, 18)})
+    other_outcomes = reference_fit(times, 19)
+    other_outcomes.observed.iloc[10] += 1
+    with pytest.raises(ValueError, match="share observed outcomes"):
+        reference_comparisons("california", baseline, additional={"DID": other_outcomes})
+
+
 @pytest.mark.parametrize("alteration", ["shifted", "missing", "nonfinite", "boundary"])
 def test_matching_california_att_requires_complete_original_sample(alteration):
     times = np.arange(1970, 2001)
