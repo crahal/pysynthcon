@@ -1,6 +1,7 @@
 # Estimator implementations and compatibility
 
-Install the optional numerical backends with `pip install -e '.[backends]'`.
+Install the beta with its optional numerical backends using
+`python -m pip install 'pysynth-control[backends]==0.1.0b1'`.
 Each estimator returns the same `Estimate` type. For statistical definitions
 and the original papers, see the [methods guide](methods.md).
 
@@ -8,8 +9,10 @@ and the original papers, see the [methods guide](methods.md).
 
 These estimators use the checked routines from Stiofán Fordham's
 [pysyncon](https://github.com/sdfordham/pysyncon/tree/b77dc20e29b012ab03ca1d4caeef7b41861e86f5).
-The replication requirements pin this revision and the numerical libraries
-used for the published examples.
+The beta’s backend extra installs pysyncon 1.7.0 from PyPI. Its ten Python
+modules match the pinned upstream revision byte for byte. The replication
+requirements retain the specific Git commit and numerical library versions
+used for the empirical notebooks. [Backend release](https://pypi.org/project/pysyncon/1.7.0/)
 
 ```python
 from pysynth import (

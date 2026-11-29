@@ -3,8 +3,13 @@ message: "Please cite PySynthCon, the underlying method papers, and upstream pac
 title: "PySynthCon: comparable synthetic control methods in Python"
 type: software
 authors:
-  - name: "PySynthCon contributors"
-version: 0.1.0
-date-released: 2026-11-23
+  - family-names: Rahal
+    given-names: Charles
+  - family-names: Epure
+    given-names: Anda Raluca
+  - family-names: Valdenegro
+    given-names: Daniel
+version: "0.1.0b1"
+date-released: 2026-11-29
 repository-code: "https://github.com/crahal/pysynthcon"
 license: GPL-3.0-only

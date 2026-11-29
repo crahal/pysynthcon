@@ -3,7 +3,13 @@
 All notable changes are documented here. Versioning follows semantic
 versioning; the API may evolve during the 0.x research releases.
 
-## [Unreleased]
+## 0.1.0b1 — 2026-11-29
+
+First public beta of PySynthCon by Charles Rahal, Anda Raluca Epure, and Daniel Valdenegro.
+
+- Install the `pysynth-control` distribution and import `pysynth`. The optional Python backends now install from PyPI. The replication environment retains its original source pin.
+- The source archive includes the five empirical notebooks and the spillover simulation. The manual includes the public API, identification assumptions, published benchmarks and instructions for the separately provisioned R backends.
+- This beta brings together the estimator and inference changes documented below.
 
 ### Assignment sensitivity, event time and numerical corrections
 
@@ -234,7 +240,9 @@ versioning; the API may evolve during the 0.x research releases.
   diagnostic; the MSCMT variant of 2SISC keeps its stage-one donor group fixed
   during resampling.
 
-## [0.1.0] — 2026-11-23
+## Development snapshot — 2026-11-23
+
+This entry records the initial source implementation before the first public beta. Its features and scope limits describe that snapshot.
 
 ### Added
 
