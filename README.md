@@ -1,8 +1,8 @@
 <h1 align="center">
-  <a href="https://github.com/crahal/pysynthcon/blob/e56ca78e9f8e7d2bcdc2223def252dd01da9a0ae/simulated_examples/donor_spillovers.ipynb">
+  <a href="https://github.com/crahal/pysynthcon/blob/9d3648f9f1c1b3872d7275974f22425ba9cd780a/simulated_examples/donor_spillovers.ipynb">
     <picture>
-      <source media="(max-width: 720px)" srcset="https://raw.githubusercontent.com/crahal/pysynthcon/e56ca78e9f8e7d2bcdc2223def252dd01da9a0ae/docs/assets/pysynthcon-header-compact.svg">
-      <img src="https://raw.githubusercontent.com/crahal/pysynthcon/e56ca78e9f8e7d2bcdc2223def252dd01da9a0ae/docs/assets/pysynthcon-header.svg" width="100%" alt="PySynthCon. All flavours of synthetic control in python. Ten estimators measure a simulated regional jobs programme with a known six-point employment gain, first with unaffected neighbours and then with four neighbours gaining three points.">
+      <source media="(max-width: 720px)" srcset="https://raw.githubusercontent.com/crahal/pysynthcon/9d3648f9f1c1b3872d7275974f22425ba9cd780a/docs/assets/pysynthcon-header-compact.svg">
+      <img src="https://raw.githubusercontent.com/crahal/pysynthcon/9d3648f9f1c1b3872d7275974f22425ba9cd780a/docs/assets/pysynthcon-header.svg" width="100%" alt="PySynthCon. All flavours of synthetic control in python. Ten estimators measure a simulated regional jobs programme with a known six-point employment gain, first with unaffected neighbours and then with four neighbours gaining three points.">
     </picture>
   </a>
 </h1>
@@ -18,7 +18,7 @@
 
 PySynthCon lets you fit several synthetic controls to the same panel and see how the estimated effect changes with the method or donor pool. Compare held-out pretreatment predictions, refit after excluding donors, and put published benchmarks beside the estimates that reproduce them.
 
-The header follows a simulated jobs programme. A district gains six employment-index points. How much of that gain can ten estimators recover if four neighbouring districts also benefit? [Run the simulation](https://github.com/crahal/pysynthcon/blob/v0.1.0b5/simulated_examples/donor_spillovers.ipynb) · [Compact jobs figure](https://raw.githubusercontent.com/crahal/pysynthcon/e56ca78e9f8e7d2bcdc2223def252dd01da9a0ae/docs/assets/pysynthcon-header-compact.svg)
+The header follows a simulated jobs programme. A district gains six employment-index points. How much of that gain can ten estimators recover if four neighbouring districts also benefit? [Run the simulation](https://github.com/crahal/pysynthcon/blob/v0.1.0b5/simulated_examples/donor_spillovers.ipynb) · [Compact jobs figure](https://raw.githubusercontent.com/crahal/pysynthcon/9d3648f9f1c1b3872d7275974f22425ba9cd780a/docs/assets/pysynthcon-header-compact.svg)
 
 ## Quick start
 

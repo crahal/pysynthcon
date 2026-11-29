@@ -3,6 +3,12 @@
 All notable changes are documented here. Versioning follows semantic
 versioning; the API may evolve during the 0.x research releases.
 
+## 0.1.0b5 — 2026-11-29
+
+Restored the original forest-green background and cream, mint and apricot
+logo colours to the desktop and compact jobs-programme figures on GitHub and
+PyPI. A dashed blue line marks the known six-point employment effect.
+
 ## 0.1.0b4 — 2026-11-29
 
 The README and PyPI header now feature a simulated regional jobs programme.
