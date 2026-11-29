@@ -116,6 +116,10 @@ def build(name, title, description, reference):
                 "publication figures locally as PDF, SVG and 300 dpi PNG. "
                 f"Figures, result tables and diagnostics are written under `outputs/empirical_examples/{name}/` "
                 "relative to the checkout root. "
+                "The version table records the current kernel. The "
+                "[archived numerical run](https://github.com/crahal/pysynthcon/blob/"
+                f"0cc2d544fdea83467df7d2ed3960523ebf22d49b/empirical_examples/{name}.ipynb) "
+                "records the environment used for the saved estimates and figures. "
                 "See [the replication guide](../docs/replication.md) and "
                 "[the figure guide](../docs/plotting.md).",
             )
@@ -156,7 +160,7 @@ def build(name, title, description, reference):
             from pysynth.plotting import reference_comparison_table
 
             versions = pd.Series({p: version(p) for p in [
-                'pysynth-control', 'numpy', 'scipy', 'pandas', 'matplotlib',
+                'pysynthcon', 'numpy', 'scipy', 'pandas', 'matplotlib',
                 'pysyncon', 'SyntheticControlMethods',
             ]}, name='version').rename_axis('package')
             versions
