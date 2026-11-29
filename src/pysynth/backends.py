@@ -268,15 +268,19 @@ def _robust_weights(donors, treated_pre, *, lambda_, threshold=None, sv_count=No
     u, singular, vh = np.linalg.svd(donors, full_matrices=False)
     keep = singular >= threshold if threshold is not None else np.arange(len(singular)) < sv_count
     # The observation fraction is one, including when a recorded outcome is zero.
-    denoised = (u[:, keep] * singular[keep]) @ vh[keep]
-    design = denoised[: len(treated_pre)]
-    # This least-squares form also handles rank deficiency at zero penalty.
-    weights = np.linalg.lstsq(
-        np.vstack([design, np.sqrt(lambda_) * np.eye(donors.shape[1])]),
-        np.r_[treated_pre, np.zeros(donors.shape[1])],
+    scores = u[:, keep] * singular[keep]
+    basis = vh[keep]
+    denoised = scores @ basis
+    # The retained right singular vectors are orthonormal. A weight component
+    # perpendicular to their span cannot improve fit and only adds to its norm.
+    rank = len(basis)
+    coefficients = np.linalg.lstsq(
+        np.vstack([scores[: len(treated_pre)], np.sqrt(lambda_) * np.eye(rank)]),
+        np.r_[treated_pre, np.zeros(rank)],
         rcond=None,
     )[0]
-    return weights, denoised, singular, int(keep.sum())
+    weights = basis.T @ coefficients
+    return weights, denoised, singular, rank
 
 
 @dataclass

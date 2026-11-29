@@ -432,3 +432,33 @@ def test_augmented_custom_dataprep_with_no_covariates_uses_outcome_only_path(pan
     assert not with_prep.metadata["options"]["use_covariates"]
     with pytest.raises(ValueError, match="requires covariates"):
         AugmentedSyntheticControl(lambda_=0.3, use_covariates=True).fit(panel)
+
+
+@pytest.mark.parametrize("penalty", [0, 0.25])
+@pytest.mark.parametrize("keep", [0, 1, 4])
+def test_robust_subspace_ridge_matches_full_donor_problem(monkeypatch, penalty, keep):
+    from pysynth.backends import _robust_weights
+
+    rng = np.random.default_rng(51)
+    donors = rng.normal(size=(9, 72))
+    y = rng.normal(size=6)
+    u, s, vh = np.linalg.svd(donors, full_matrices=False)
+    denoised = (u[:, :keep] * s[:keep]) @ vh[:keep]
+    reference = np.linalg.lstsq(
+        np.vstack((denoised[:6], np.sqrt(penalty) * np.eye(72))),
+        np.r_[y, np.zeros(72)],
+        rcond=None,
+    )[0]
+    original_eye = np.eye
+
+    def check_size(n, *args, **kwargs):
+        assert n <= keep, "Ridge storage must depend on the retained rank"
+        return original_eye(n, *args, **kwargs)
+
+    monkeypatch.setattr(np, "eye", check_size)
+    options = {"sv_count": keep} if keep else {"threshold": s[0] + 1}
+    weights, actual, _, rank = _robust_weights(donors, y, lambda_=penalty, **options)
+    assert rank == keep
+    np.testing.assert_allclose(actual, denoised, atol=2e-13)
+    np.testing.assert_allclose(weights, reference, atol=2e-13)
+    np.testing.assert_allclose(actual @ weights, denoised @ reference, atol=2e-13)
