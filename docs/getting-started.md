@@ -1,15 +1,15 @@
 # Getting started
 
-Install from the repository with Python 3.10+:
+Use Python 3.10 or later. The PyPI distribution is `pysynth-control` and the
+Python import is `pysynth`. For the 0.1 beta and its plotting functions, run
 
 ```bash
-python -m pip install -e '.[backends,plot]'
+python -m pip install "pysynth-control[plot]==0.1.0b1"
 ```
 
-For academic notebooks use the pinned environment described in the repository
-README. No PyPI publication of this project is assumed.
-SCUL and ISC use the original R implementations; follow the
-[reference-backend installation guide](reference_backends.md) before fitting them.
+The [worked examples](examples.rst) include executed estimates and figures.
+To reproduce a paper benchmark, use the [pinned replication environment](replication.md).
+SCUL and vanilla ISC also need the separately provisioned [R reference backends](reference_backends.md).
 
 ```python
 from pysynth import SyntheticControl, SyntheticDID, compare

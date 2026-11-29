@@ -1,24 +1,41 @@
-# PySynthCon documentation
+# PySynthCon
 
-PySynthCon makes synthetic control estimates comparable while keeping the
-statistical differences explicit. Start with a validated `Panel`, fit an
-estimator, inspect its `Estimate`, and compare results on the same sample.
+PySynthCon estimates counterfactual outcomes from a donor pool and compares synthetic control methods on the same panel. The beta includes outcome- and predictor-based SCM, augmented and penalized SCM, robust SCM, SCUL, individual synthetic controls, and synthetic difference-in-differences.
+
+[Install the beta and fit your first panel](getting-started.md) or explore the [six executed notebooks](examples.rst). For a numerical replication, start with the [published targets and tolerances](replication.md).
+
+**Authors** · Charles Rahal, Anda Raluca Epure and Daniel Valdenegro
 
 ```{toctree}
-:maxdepth: 2
+:caption: Using PySynthCon
+:maxdepth: 1
 
 getting-started
-differentiation
-evaluation
+examples
 data
+evaluation
+plotting
+api
+```
+
+```{toctree}
+:caption: Methods and evidence
+:maxdepth: 1
+
 methods
 inference
-plotting
 backends
 reference_backends
 replication
+differentiation
 audit
-api
 references
+```
+
+```{toctree}
+:caption: Project
+:maxdepth: 1
+
 development
+releasing
 ```

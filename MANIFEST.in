@@ -1,5 +1,5 @@
 include README.md CHANGELOG.md CONTRIBUTING.md CITATION.cff THIRD_PARTY_NOTICES.md
-include requirements-replication.txt
+include requirements-replication.txt .readthedocs.yaml
 recursive-include docs *.md *.rst *.py
 include docs/assets/pysynthcon-header.svg docs/assets/pysynthcon-header-compact.svg
 prune docs/_build
