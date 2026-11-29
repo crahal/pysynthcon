@@ -3,6 +3,16 @@
 All notable changes are documented here. Versioning follows semantic
 versioning; the API may evolve during the 0.x research releases.
 
+## 0.1.0b4 — 2026-11-29
+
+The README and PyPI header now feature a simulated regional jobs programme.
+The desktop and compact figures compare ten estimators in one paired economy.
+The treated district gains six employment-index points in both scenarios,
+while four neighbouring donor districts gain either zero or three points.
+The simulation notebook includes an optional cell to reproduce the figures’
+estimates and export the quarterly gaps. The quick start uses the West German
+reunification data for a real-panel comparison.
+
 ## 0.1.0b3 — 2026-11-29
 
 The package README now compares ten fitted counterfactuals for California’s

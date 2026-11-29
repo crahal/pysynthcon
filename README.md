@@ -1,8 +1,8 @@
 <h1 align="center">
-  <a href="https://github.com/crahal/pysynthcon/blob/c72225e6af846a21a0bad6fc1f6dd811080dbaa6/empirical_examples/california.ipynb">
+  <a href="https://github.com/crahal/pysynthcon/blob/e56ca78e9f8e7d2bcdc2223def252dd01da9a0ae/simulated_examples/donor_spillovers.ipynb">
     <picture>
-      <source media="(max-width: 720px)" srcset="https://raw.githubusercontent.com/crahal/pysynthcon/c72225e6af846a21a0bad6fc1f6dd811080dbaa6/docs/assets/pysynthcon-header-compact.svg">
-      <img src="https://raw.githubusercontent.com/crahal/pysynthcon/c72225e6af846a21a0bad6fc1f6dd811080dbaa6/docs/assets/pysynthcon-header.svg" width="100%" alt="PySynthCon. All flavours of synthetic control in python. Ten methods estimate that California sold 8.4 to 27.7 fewer packs of cigarettes per capita per year than its counterfactual in 1989–2000.">
+      <source media="(max-width: 720px)" srcset="https://raw.githubusercontent.com/crahal/pysynthcon/e56ca78e9f8e7d2bcdc2223def252dd01da9a0ae/docs/assets/pysynthcon-header-compact.svg">
+      <img src="https://raw.githubusercontent.com/crahal/pysynthcon/e56ca78e9f8e7d2bcdc2223def252dd01da9a0ae/docs/assets/pysynthcon-header.svg" width="100%" alt="PySynthCon. All flavours of synthetic control in python. Ten estimators measure a simulated regional jobs programme with a known six-point employment gain, first with unaffected neighbours and then with four neighbours gaining three points.">
     </picture>
   </a>
 </h1>
@@ -16,7 +16,9 @@
 
 **[Quick start](#quick-start) · [Six worked examples](#six-worked-examples) · [Estimators](#estimators) · [Documentation](#documentation)**
 
-PySynthCon lets you fit several synthetic controls to the same panel and see how the estimated effect changes with the method or donor pool. Compare held-out pretreatment predictions, refit after excluding donors, and put published benchmarks beside the estimates that reproduce them. [Compact California figure](https://raw.githubusercontent.com/crahal/pysynthcon/c72225e6af846a21a0bad6fc1f6dd811080dbaa6/docs/assets/pysynthcon-header-compact.svg)
+PySynthCon lets you fit several synthetic controls to the same panel and see how the estimated effect changes with the method or donor pool. Compare held-out pretreatment predictions, refit after excluding donors, and put published benchmarks beside the estimates that reproduce them.
+
+The header follows a simulated jobs programme. A district gains six employment-index points. How much of that gain can ten estimators recover if four neighbouring districts also benefit? [Run the simulation](https://github.com/crahal/pysynthcon/blob/v0.1.0b4/simulated_examples/donor_spillovers.ipynb) · [Compact jobs figure](https://raw.githubusercontent.com/crahal/pysynthcon/e56ca78e9f8e7d2bcdc2223def252dd01da9a0ae/docs/assets/pysynthcon-header-compact.svg)
 
 ## Quick start
 
@@ -55,7 +57,7 @@ For your own data, `Panel.from_frame` takes unit, time and outcome columns, an e
 | [Kansas · tax cuts](https://github.com/crahal/pysynthcon/blob/v0.1.0b4/empirical_examples/kansas.ipynb) | Match the authors’ ridge-augmented SCM vignette at −0.0401 log points and check all 16 quarterly effects. |
 | [Rhode Island · decriminalization of indoor sex work](https://github.com/crahal/pysynthcon/blob/v0.1.0b4/empirical_examples/rhode_island.ipynb) | Test a six-year effect path against every cyclic shift in time. Reproduce the joint p-value of 0.04 and the six annual pointwise confidence sets for female gonorrhea incidence. |
 
-Four studies compare eleven estimators on a common panel. Rhode Island focuses on inference for outcome-matching SCM. All five empirical notebooks download hash-verified data into memory. Rhode Island and the simulation both run entirely in Python. The simulation generates its own data. Figures are embedded in the notebooks. Executing them also writes PDF, SVG, PNG and numerical tables under `outputs/empirical_examples/<study>/` or `outputs/simulated_examples/donor_spillovers/`. [Reference targets and tolerances](https://github.com/crahal/pysynthcon/blob/v0.1.0b4/docs/replication.md) · [Figure exports](https://github.com/crahal/pysynthcon/blob/v0.1.0b4/docs/plotting.md)
+Four studies compare eleven estimators on a common panel. Rhode Island focuses on inference for outcome-matching SCM. All five empirical notebooks download hash-verified data into memory. Rhode Island and the main simulation run entirely in Python. The simulation generates its own data. Its optional ten-estimator header comparison also uses the local reference backends for SCUL and ISC. Figures are embedded in the notebooks. Executing them also writes PDF, SVG, PNG and numerical tables under `outputs/empirical_examples/<study>/` or `outputs/simulated_examples/donor_spillovers/`. [Reference targets and tolerances](https://github.com/crahal/pysynthcon/blob/v0.1.0b4/docs/replication.md) · [Figure exports](https://github.com/crahal/pysynthcon/blob/v0.1.0b4/docs/plotting.md)
 
 ```bash
 git clone --branch v0.1.0b4 --depth 1 https://github.com/crahal/pysynthcon.git
