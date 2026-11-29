@@ -3,6 +3,16 @@
 All notable changes are documented here. Versioning follows semantic
 versioning; the API may evolve during the 0.x research releases.
 
+## 0.1.0b3 — 2026-11-29
+
+The package README now compares ten fitted counterfactuals for California’s
+Proposition 99. The desktop figure shows annual cigarette sales and each
+method’s mean effect. The compact figure shows each method’s annual gaps.
+Both identify the published SDID estimate of −15.6 packs per capita per year.
+
+The release workflow verifies the wheel and source archive against PyPI’s
+SHA-256 digests after signing and uploading them.
+
 ## 0.1.0b2 — 2026-11-29
 
 The public distribution name is `pysynthcon`. Install this beta with

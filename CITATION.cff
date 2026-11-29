@@ -9,7 +9,7 @@ authors:
     given-names: Anda Raluca
   - family-names: Valdenegro
     given-names: Daniel
-version: "0.1.0b2"
+version: "0.1.0b3"
 date-released: 2026-11-29
 repository-code: "https://github.com/crahal/pysynthcon"
 license: GPL-3.0-only

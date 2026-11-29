@@ -34,7 +34,7 @@ from .sdid import DifferenceInDifferences, SDIDInference, SyntheticDID
 from .sensitivity import DonorSensitivityResult, donor_sensitivity
 from .validation import BacktestResult, SelectionResult, backtest, select_estimator
 
-__version__ = "0.1.0b2"
+__version__ = "0.1.0b3"
 __all__ = [
     "Panel",
     "Estimate",
