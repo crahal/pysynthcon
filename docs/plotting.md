@@ -366,4 +366,20 @@ estimation or identification limits.
 
 `plot_placebo_gaps(result)` draws the eligible placebo paths in gray and the assigned unit in color. Its in-panel label gives the treated unit’s rank and denominator for the displayed screen. To reproduce the California comparison, pass `states.with_pre_mspe_cutoff(5)`. All unscreened paths are still available as `states.gaps`.
 
+Give `plot_assignment_sensitivity` the **unscreened** result from
+`placebo_test(..., donor_pool="reassign")`. The leftmost point gives the
+equal-assignment rank divided by the number of units. At each ratio `R`,
+the shading spans every p-value attainable when one unit can be at most
+`R` times as likely as another to receive treatment. A diamond marks the
+first ratio at which the upper bound reaches the chosen threshold, when the
+crossing falls within the displayed range. All-tied assignments produce
+one horizontal line at 1. A maximum above 10 switches the horizontal axis to a logarithmic scale.
+
+```python
+from pysynth import plot_assignment_sensitivity, save_figure
+
+fig, ax = plot_assignment_sensitivity(states, max_probability_ratio=3, alpha=0.05)
+save_figure(fig, "outputs/custom/assignment-sensitivity")
+```
+
 `plot_conformal_set(grid, estimate)` displays the actual accepted candidates at each post-treatment date. Supplying a pretreatment SCM fit adds a point estimate for each date. Supplying the authors’ endpoints makes the numerical replication directly visible. Dates with gaps in their accepted grid retain those gaps in the plot. Use `save_figure` to export either plot in the same formats as the estimator comparisons. [Inference guide](inference.md) · [Rhode Island replication](replication.md#rhode-island-and-time-permutation-inference)

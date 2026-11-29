@@ -59,6 +59,8 @@ Inference
 
 .. autofunction:: pysynth.placebo_plotting.plot_placebo_gaps
 
+.. autofunction:: pysynth.placebo_plotting.plot_assignment_sensitivity
+
 .. autofunction:: pysynth.conformal_plotting.plot_conformal_set
 
 Validation, selection and sensitivity

@@ -16,7 +16,7 @@ from .evaluation_plotting import plot_backtest, plot_donor_sensitivity
 from .individual import IndividualEstimate, IndividualSC, TwoStageIndividualSC
 from .inference import PlaceboResult, placebo_test
 from .panel import Panel
-from .placebo_plotting import plot_placebo_gaps
+from .placebo_plotting import plot_assignment_sensitivity, plot_placebo_gaps
 from .plotting import (
     LiteratureBenchmark,
     ReferenceComparison,
@@ -61,6 +61,7 @@ __all__ = [
     "conformal_test",
     "conformal_confidence_set",
     "plot_placebo_gaps",
+    "plot_assignment_sensitivity",
     "plot_conformal_set",
     "plot_paths",
     "plot_effects",
