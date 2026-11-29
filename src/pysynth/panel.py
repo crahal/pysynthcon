@@ -8,6 +8,27 @@ import numpy as np
 import pandas as pd
 
 
+def _rounded_integer_positions(values):
+    """Yield flat indices of integer inputs that would change in binary64."""
+    if values.dtype.kind in "iu":
+        if values.dtype.itemsize <= 4:
+            return
+        # Every integer in this closed interval is exactly representable.
+        positions = np.flatnonzero((values > 2**53) | (values < -(2**53)))
+    elif values.dtype.kind == "O":
+        positions = (i for i, value in enumerate(values.flat) if isinstance(value, Integral))
+    else:
+        return
+    for i in positions:
+        integer = int(values.flat[i])
+        try:
+            if integer == float(integer):
+                continue
+        except OverflowError:
+            pass
+        yield i
+
+
 @dataclass(frozen=True)
 class Panel:
     """A balanced panel, with time in rows and control units before treated units.
@@ -32,6 +53,24 @@ class Panel:
             for value in raw.flat
         ):
             raise ValueError("y must contain observed, real outcomes")
+        original = raw
+        if (
+            raw.dtype.kind == "f"
+            and not isinstance(self.y, np.ndarray)
+            and np.any(np.abs(raw) >= 2**53)
+        ):
+            # Mixed Python rows and pandas columns can promote integers to
+            # float while inferring an array dtype. Inspect their source cells.
+            original = (
+                self.y.to_numpy(dtype=object)
+                if isinstance(self.y, pd.DataFrame)
+                else np.asarray(self.y, dtype=object)
+            )
+        if next(_rounded_integer_positions(original), None) is not None:
+            raise ValueError(
+                "An integer outcome loses precision in float64. Subtract a common integer "
+                "baseline using integer arithmetic before constructing the Panel."
+            )
         y = np.array(raw, dtype=float, copy=True)
         if y.ndim != 2 or not np.isfinite(y).all():
             raise ValueError("y must be a finite two-dimensional time-by-unit matrix")

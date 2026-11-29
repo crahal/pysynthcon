@@ -7,19 +7,47 @@ see THIRD_PARTY_NOTICES.md for attribution and the complete license.
 import hashlib
 import warnings
 from dataclasses import dataclass, replace
+from numbers import Real
 
 import numpy as np
 from scipy.stats import norm
 
 from .panel import Panel
-from .results import Estimate, make_estimate
+from .results import Estimate, _mean_effect, _real_series_values, _same_outcomes, make_estimate
+
+
+def _nonnegative(value, name):
+    if (
+        isinstance(value, (bool, np.bool_))
+        or not isinstance(value, Real)
+        or not np.isfinite(value)
+        or value < 0
+    ):
+        raise ValueError(f"{name} must be finite and nonnegative")
+    return float(value)
 
 
 def _fw(x, y, zeta, initial, max_iter, min_decrease, intercept=True):
     """Reference exact-line-search Frank-Wolfe with a profiled intercept."""
+    # On the simplex, Xw-y = (X-y1')w. Remove common outcome levels
+    # before multiplying by weights or profiling the intercept. Otherwise a
+    # shared large shock can dominate the gradient through cancellation alone.
+    with np.errstate(over="ignore"):
+        differences = x - y[:, None]
+    half_scaled = not np.isfinite(differences).all()
+    if half_scaled:
+        differences = np.ldexp(x, -1) - np.ldexp(y, -1)[:, None]
+        zeta = np.ldexp(zeta, -1)
+    # A common power of two preserves the exact line search, penalty and
+    # stopping threshold while allowing very small or large outcome units.
+    magnitude = max(np.max(np.abs(differences)), zeta)
+    exponent = int(np.frexp(magnitude)[1])
+    x, zeta = np.ldexp(differences, -exponent), np.ldexp(zeta, -exponent)
+    exponent += int(half_scaled)
+    with np.errstate(over="ignore", under="ignore"):
+        threshold = np.square(np.ldexp(min_decrease, -exponent))
     if intercept:
         x = x - x.mean(axis=0)
-        y = y - y.mean()
     w = initial.copy()
     eta = len(y) * zeta**2
     previous = np.inf
@@ -27,7 +55,7 @@ def _fw(x, y, zeta, initial, max_iter, min_decrease, intercept=True):
     converged = False
     for iteration in range(max_iter):
         fitted = x @ w
-        gradient = x.T @ (fitted - y) + eta * w
+        gradient = x.T @ fitted + eta * w
         vertex = np.argmin(gradient)
         direction = -w.copy()
         direction[vertex] += 1
@@ -35,22 +63,31 @@ def _fw(x, y, zeta, initial, max_iter, min_decrease, intercept=True):
         denominator = change @ change + eta * (direction @ direction)
         step = 0.0 if denominator <= 0 else np.clip(-gradient @ direction / denominator, 0, 1)
         w += step * direction
-        error = x @ w - y
+        error = x @ w
         value = zeta**2 * (w @ w) + error @ error / len(y)
         decrease = previous - value
         # Upstream always executes at least two iterations.
-        if iteration >= 1 and decrease <= min_decrease**2:
+        if iteration >= 1 and decrease <= threshold:
             converged = True
             break
         previous = value
-    gradient = 2 * (x.T @ (x @ w - y) / len(y) + zeta**2 * w)
+    gradient = 2 * (x.T @ (x @ w) / len(y) + zeta**2 * w)
+    # Report losses in original squared units. The root objective remains
+    # informative when its square is outside binary64's representable range.
+    with np.errstate(over="ignore", under="ignore"):
+        loss, dual_gap, last_decrease = np.ldexp(
+            [value, gradient @ w - gradient.min(), decrease], 2 * exponent
+        )
+        stopping_threshold = np.square(np.float64(min_decrease))
+        root_objective = np.ldexp(np.sqrt(value), exponent)
     return w, {
         "iterations": iteration + 1,
-        "objective": float(value),
-        "dual_gap": float(gradient @ w - gradient.min()),
+        "objective": float(loss),
+        "root_objective": float(root_objective),
+        "dual_gap": float(dual_gap),
         "stopping_rule_met": converged,
-        "last_objective_decrease": float(decrease),
-        "stopping_threshold": float(min_decrease**2),
+        "last_objective_decrease": float(last_decrease),
+        "stopping_threshold": float(stopping_threshold),
         "max_iter": int(max_iter),
         "termination_reason": "objective_decrease" if converged else "max_iter",
     }
@@ -81,24 +118,43 @@ class SyntheticDID:
             raise ValueError("max_iter must be an integer >= 2")
         if not isinstance(self.sparsify, (bool, np.bool_)):
             raise ValueError("sparsify must be a boolean")
-        differences = np.diff(panel.control[: panel.n_pre], axis=0).ravel()
-        if self.noise is None and len(differences) < 2:
-            raise ValueError("At least two donor first differences are needed to estimate noise")
-        noise = float(np.std(differences, ddof=1)) if self.noise is None else self.noise
+        if self.noise is None:
+            pre = panel.control[: panel.n_pre]
+            if panel.n_control * (panel.n_pre - 1) < 2:
+                raise ValueError(
+                    "At least two donor first differences are needed to estimate noise"
+                )
+            # A constant large donor level contributes zero first differences.
+            # Scaling the levels first would erase variation in smaller donors.
+            with np.errstate(over="ignore"):
+                differences = np.diff(pre, axis=0)
+            half_scaled = not np.isfinite(differences).all()
+            if half_scaled:
+                differences = np.diff(np.ldexp(pre, -1), axis=0)
+            exponent = int(np.frexp(np.max(np.abs(differences)))[1])
+            scaled = np.ldexp(differences, -exponent)
+            noise = (
+                0.0
+                if np.all(scaled == scaled.flat[0])
+                else float(np.ldexp(np.std(scaled, ddof=1), exponent + int(half_scaled)))
+            )
+        else:
+            noise = self.noise
         eta = (panel.n_treated * panel.n_post) ** 0.25 if self.eta_omega is None else self.eta_omega
-        decrease = 1e-5 * noise if self.min_decrease is None else self.min_decrease
-        for name, value in [
-            ("noise", noise),
-            ("eta_omega", eta),
-            ("eta_lambda", self.eta_lambda),
-            ("min_decrease", decrease),
-        ]:
-            if not np.isfinite(value) or value < 0:
-                raise ValueError(f"{name} must be finite and nonnegative")
+        noise = _nonnegative(noise, "noise")
+        zeta_omega = _nonnegative(eta, "eta_omega") * noise
+        zeta_lambda = _nonnegative(self.eta_lambda, "eta_lambda") * noise
+        decrease = (
+            1e-5 * noise
+            if self.min_decrease is None
+            else _nonnegative(self.min_decrease, "min_decrease")
+        )
+        if not np.isfinite([zeta_omega, zeta_lambda]).all():
+            raise ValueError("SDID regularization exceeds floating-point range")
         return {
             "noise": float(noise),
-            "zeta_omega": float(eta * noise),
-            "zeta_lambda": float(self.eta_lambda * noise),
+            "zeta_omega": zeta_omega,
+            "zeta_lambda": zeta_lambda,
             "min_decrease": float(decrease),
             "max_iter": int(self.max_iter),
         }
@@ -140,9 +196,10 @@ class SyntheticDID:
             c[:t], y[:t], settings["zeta_omega"], omega_start, omega_intercept
         )
         if fixed_lambda is None:
-            lam, lambda_info = solve(
-                c[:t].T, c[t:].mean(axis=0), settings["zeta_lambda"], lambda_start
-            )
+            post = c[t:]
+            exponents = np.frexp(np.max(np.abs(post), axis=0))[1]
+            post_mean = np.ldexp(np.ldexp(post, -exponents).mean(axis=0), exponents)
+            lam, lambda_info = solve(c[:t].T, post_mean, settings["zeta_lambda"], lambda_start)
         else:
             lam, lambda_info = fixed_lambda, {"fixed": True}
         offset = lam @ (y[:t] - c[:t] @ omega)
@@ -258,27 +315,35 @@ class SyntheticDID:
             or fitted.method != "SyntheticDID"
             or fitted.n_pre != panel.n_pre
             or not fitted.observed.index.equals(panel.times)
-            or not np.array_equal(fitted.observed.to_numpy(), panel.treated)
+            or not _same_outcomes(fitted.observed.to_numpy(), panel.treated)
             or tuple(fitted.weights.index) != panel.units[: panel.n_control]
             or fitted.time_weights is None
             or not fitted.time_weights.index.equals(panel.times[: panel.n_pre])
             or fitted.metadata.get("panel_digest") != hashlib.sha256(panel.y.tobytes()).hexdigest()
         ):
             raise ValueError("estimate must be an SDID fit of this panel")
-        settings = {
-            key: fitted.metadata[key]
-            for key in ("noise", "zeta_omega", "zeta_lambda", "min_decrease", "max_iter")
-        }
-        original_max_iter = settings["max_iter"]
+        try:
+            settings = {
+                key: _nonnegative(fitted.metadata[key], key)
+                for key in ("noise", "zeta_omega", "zeta_lambda", "min_decrease")
+            }
+            original_max_iter = fitted.metadata["max_iter"]
+        except KeyError as exc:
+            raise ValueError(f"estimate is missing SDID solver setting {exc.args[0]!r}") from exc
+        if not isinstance(original_max_iter, (int, np.integer)) or original_max_iter < 2:
+            raise ValueError("the fitted max_iter must be an integer >= 2")
+        settings["max_iter"] = int(original_max_iter)
         if max_iter is not None:
             if max_iter < original_max_iter:
                 raise ValueError("max_iter must be at least the original fit's iteration budget")
             settings["max_iter"] = int(max_iter)
-        omega, lam = fitted.weights.to_numpy(), fitted.time_weights.to_numpy()
+        try:
+            omega = _real_series_values(fitted.weights, "donor weights")
+            lam = _real_series_values(fitted.time_weights, "time weights")
+        except (ValueError, TypeError) as exc:
+            raise ValueError("estimate must contain finite simplex donor and time weights") from exc
         if any(
-            not np.isfinite(weights).all()
-            or np.any(weights < 0)
-            or not np.isclose(weights.sum(), 1, rtol=0, atol=1e-10)
+            np.any(weights < 0) or not np.isclose(weights.sum(), 1, rtol=0, atol=1e-10)
             for weights in (omega, lam)
         ):
             raise ValueError("estimate must contain finite simplex donor and time weights")
@@ -291,7 +356,7 @@ class SyntheticDID:
             if (
                 not fitted.counterfactual.index.equals(panel.times)
                 or not np.isclose(fitted.intercept, offset, rtol=1e-12, atol=0.0)
-                or not np.allclose(fitted.counterfactual, implied, rtol=1e-12, atol=0.0)
+                or not np.allclose(fitted.effects, panel.treated - implied, rtol=1e-12, atol=0.0)
             ):
                 raise ValueError(
                     "estimate path and intercept must agree with the fitted SDID weights"
@@ -352,7 +417,7 @@ class SyntheticDID:
             sample = Panel(panel.y[:, row], n_control, panel.n_pre, panel.times)
             if method == "jackknife":
                 gap = sample.treated - sample.control @ initial_omega
-                values.append(float(gap[panel.n_pre :].mean() - lam @ gap[: panel.n_pre]))
+                values.append(float(_mean_effect(gap[panel.n_pre :]) - lam @ gap[: panel.n_pre]))
             else:
                 fit = self._estimate(
                     sample,
@@ -394,7 +459,14 @@ class SyntheticDID:
         # R's fixed-weight jackknife multiplies that variance by n-1. This
         # uses the deletion mean, unlike the full-estimate center printed in
         # the paper's Algorithm 3 and appendix equation (11.3).
-        variance = float(np.var(values) * (n - 1 if method == "jackknife" else 1))
+        exponent = int(np.frexp(np.max(np.abs(values)))[1])
+        scaled = np.ldexp(values, -exponent)
+        # Center relative to a draw first. This gives exactly zero for a
+        # constant set and avoids erasing small differences at a common level.
+        scaled_variance = np.var(scaled - scaled[0]) * (n - 1 if method == "jackknife" else 1)
+        with np.errstate(over="ignore", under="ignore"):
+            variance = float(np.ldexp(scaled_variance, 2 * exponent))
+            standard_error = float(np.ldexp(np.sqrt(scaled_variance), exponent))
         return SDIDInference(
             fitted.att,
             variance,
@@ -403,6 +475,7 @@ class SyntheticDID:
             np.asarray(draws),
             {
                 "reference": "synthdid@70c1ce3eac58e28c30b67435ca377bb48baa9b8a",
+                "standard_error": standard_error,
                 "variance_centering": (
                     "leave_one_out_mean" if method == "jackknife" else "resample_mean"
                 ),
@@ -434,7 +507,9 @@ class SDIDInference:
 
     @property
     def standard_error(self) -> float:
-        """Square root of the variance estimate."""
+        """Resampling standard error, in outcome units even if its square over/underflows."""
+        if (self.variance == 0 or np.isinf(self.variance)) and "standard_error" in self.metadata:
+            return self.metadata["standard_error"]
         return float(np.sqrt(self.variance))
 
     def confidence_interval(self, level: float = 0.95) -> tuple[float, float]:

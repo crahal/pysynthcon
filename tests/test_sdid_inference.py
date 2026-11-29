@@ -170,3 +170,53 @@ def test_normal_interval_at_largest_representable_coverage(multi_panel):
     bounds = result.confidence_interval(np.nextafter(1.0, 0.0))
     assert np.isfinite(bounds).all()
     assert bounds[0] < result.estimate < bounds[1]
+
+
+def test_large_common_level_cannot_conceal_change_to_interval_center():
+    from dataclasses import replace
+
+    levels = np.full((5, 6), 1e12)
+    panel = Panel(levels, 4, 3)
+    model = SyntheticDID()
+    fit = model.fit(panel)
+    adjusted = fit.counterfactual.copy()
+    adjusted.iloc[3:] += 0.5
+    shifted = replace(fit, counterfactual=adjusted)
+    assert shifted.att == -0.5 and fit.att == 0
+    with pytest.raises(ValueError, match="agree with the fitted SDID weights"):
+        model.inference(panel, method="jackknife", estimate=shifted)
+
+
+@pytest.mark.parametrize("exponent", [-640, 640])
+def test_resample_standard_error_in_units_whose_square_is_unrepresentable(multi_panel, exponent):
+    model = SyntheticDID()
+    base = model.inference(multi_panel, method="jackknife")
+    panel = Panel(np.ldexp(multi_panel.y, exponent), multi_panel.n_control, multi_panel.n_pre)
+    converted = model.inference(panel, method="jackknife")
+    assert converted.variance == (0.0 if exponent < 0 else np.inf)
+    assert np.ldexp(converted.standard_error, -exponent) == base.standard_error
+    np.testing.assert_array_equal(np.ldexp(converted.draws, -exponent), base.draws)
+    np.testing.assert_array_equal(
+        np.ldexp(converted.confidence_interval(), -exponent), base.confidence_interval()
+    )
+
+
+@pytest.mark.parametrize("key,bad", [("zeta_omega", -1), ("min_decrease", np.inf), ("max_iter", 0)])
+def test_invalid_stored_solver_settings_cannot_silently_change_resamples(multi_panel, key, bad):
+    model = SyntheticDID()
+    fit = model.fit(multi_panel)
+    fit.metadata[key] = bad
+    with pytest.raises(ValueError, match=key):
+        model.inference(multi_panel, estimate=fit, method="placebo", replications=2)
+
+
+def test_complex_fitted_weights_cannot_start_resampling(multi_panel):
+    model = SyntheticDID()
+    fit = model.fit(multi_panel)
+    # Imaginary weights can cancel in the simplex sum and in a constant
+    # donor panel. They never represent admissible SDID weights.
+    fit.weights = fit.weights.astype(complex)
+    fit.weights.iloc[0] += 1j
+    fit.weights.iloc[1] -= 1j
+    with pytest.raises(ValueError, match="finite simplex"):
+        model.inference(multi_panel, estimate=fit, method="placebo", replications=2)

@@ -1,13 +1,14 @@
 """Common result objects and comparison helpers."""
 
 from dataclasses import dataclass, field
+from fractions import Fraction
 from numbers import Integral, Real
 from typing import Any, Mapping, Protocol
 
 import numpy as np
 import pandas as pd
 
-from .panel import Panel
+from .panel import Panel, _rounded_integer_positions
 
 
 def _root_mean_square(values) -> float:
@@ -37,14 +38,42 @@ def _mean_effect(values) -> float:
 def _real_series_values(series: pd.Series, name: str) -> np.ndarray:
     if not isinstance(series, pd.Series):
         raise TypeError(f"Estimate {name} must be a labelled Series")
-    if not pd.api.types.is_numeric_dtype(series.dtype) or pd.api.types.is_complex_dtype(
-        series.dtype
-    ):
+    numeric = pd.api.types.is_numeric_dtype(series.dtype)
+    if series.dtype == object:
+        numeric = pd.api.types.infer_dtype(series, skipna=False) in {
+            "integer",
+            "floating",
+            "mixed-integer-float",
+            "boolean",
+        }
+    if not numeric or pd.api.types.is_complex_dtype(series.dtype):
         raise TypeError(f"Estimate {name} must contain real numeric values")
-    values = series.to_numpy(dtype=float, na_value=np.nan)
+    try:
+        values = series.to_numpy(dtype=float, na_value=np.nan)
+    except OverflowError as error:
+        raise ValueError(f"Estimate {name} exceeds finite floating-point range") from error
     if not np.isfinite(values).all():
         raise ValueError(f"Estimate {name} must be finite")
     return values
+
+
+def _exact_integer_gaps(left, right):
+    """Correct only pairs for which binary64 conversion rounds an input integer."""
+
+    def exact_number(value):
+        if isinstance(value, (Integral, np.bool_)):
+            return int(value)
+        return Fraction(*value.as_integer_ratio())
+
+    positions = set(_rounded_integer_positions(left)).union(_rounded_integer_positions(right))
+    for i in positions:
+        yield i, exact_number(left[i]) - exact_number(right[i])
+
+
+def _same_outcomes(left, right):
+    return np.array_equal(left, right) and all(
+        gap == 0 for _, gap in _exact_integer_gaps(left, right)
+    )
 
 
 class Estimator(Protocol):
@@ -89,17 +118,15 @@ class Estimate:
             or not 1 <= self.n_pre < len(times)
         ):
             raise ValueError("Estimate timing must leave both pre- and post-treatment observations")
-        # Integer series can encode adjacent values above 2**53, and their
-        # difference can exceed int64. Subtract those integers before casting.
-        if all(
-            pd.api.types.is_integer_dtype(s.dtype) for s in (self.observed, self.counterfactual)
-        ):
-            values = (self.observed.astype(object) - self.counterfactual.astype(object)).to_numpy(
-                dtype=float
-            )
-        else:
-            with np.errstate(over="ignore", invalid="ignore"):
-                values = observed - counterfactual
+        with np.errstate(over="ignore", invalid="ignore"):
+            values = observed - counterfactual
+        try:
+            for i, gap in _exact_integer_gaps(
+                self.observed.to_numpy(), self.counterfactual.to_numpy()
+            ):
+                values[i] = float(gap)
+        except OverflowError as error:
+            raise ValueError("Estimate differences exceed finite floating-point range") from error
         if not np.isfinite(values).all():
             raise ValueError("Estimate differences exceed finite floating-point range")
         return pd.Series(values, index=times, name="effect")
@@ -183,7 +210,7 @@ def _validate_estimate(
             raise ValueError(
                 "Estimate observed time labels or treatment timing differ from the fitted panel"
             )
-        if not np.array_equal(estimate.observed.to_numpy(), panel.treated):
+        if not _same_outcomes(estimate.observed.to_numpy(), panel.treated):
             raise ValueError("Estimate observed outcomes do not match the fitted panel")
         donors = pd.Index(panel.units[: panel.n_control], tupleize_cols=False)
         if allow_subset_weights:
@@ -220,7 +247,7 @@ def compare(models: Mapping[str, Estimator | Estimate], panel: Panel | None = No
         if reference is not None and (
             model.n_pre != reference.n_pre
             or not model.observed.index.equals(reference.observed.index)
-            or not np.array_equal(model.observed.to_numpy(), reference.observed.to_numpy())
+            or not _same_outcomes(model.observed.to_numpy(), reference.observed.to_numpy())
         ):
             raise ValueError("Compared estimates must share observed outcomes and treatment timing")
         reference = model

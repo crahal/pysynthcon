@@ -36,6 +36,36 @@ def test_integer_paths_subtract_before_conversion_and_without_wraparound(panel):
     assert fit.att == 1.0
 
 
+@pytest.mark.parametrize("dtype", ["UInt64", object])
+def test_integer_float_paths_preserve_the_exact_gap_and_direction(panel, dtype):
+    fit = DifferenceInDifferences().fit(panel)
+    integer = pd.Series([2**53 + 1, 2**64 - 1, 2**53 + 3], dtype=dtype)
+    floating = pd.Series([float(2**53), float(2**64), float(2**53 + 4)])
+    fit = replace(fit, observed=integer, counterfactual=floating, n_pre=2)
+    np.testing.assert_array_equal(fit.effects, [1, -1, -1])
+    assert replace(fit, observed=floating, counterfactual=integer).att == 1
+
+
+def test_mixed_object_paths_retain_integer_precision_and_reject_strings(panel):
+    fit = DifferenceInDifferences().fit(panel)
+    observed = pd.Series([0.5, 2**53 + 1, np.float32(1.5)], dtype=object)
+    synthetic = pd.Series([0.25, float(2**53), 1], dtype=object)
+    fit = replace(fit, observed=observed, counterfactual=synthetic, n_pre=2)
+    np.testing.assert_array_equal(fit.effects, [0.25, 1, 0.5])
+    with pytest.raises(TypeError, match="real numeric"):
+        _ = replace(fit, observed=pd.Series(["0.5", 2**53 + 1, 1], dtype=object)).att
+
+
+def test_prefitted_rounded_integer_cannot_pass_as_a_different_observed_outcome(panel):
+    panel = replace(panel, y=np.full(panel.y.shape, float(2**53)))
+    fit = DifferenceInDifferences().fit(panel)
+    other = replace(fit, observed=pd.Series(2**53 + 1, index=panel.times))
+    with pytest.raises(ValueError, match="observed outcomes"):
+        compare({"other": other}, panel)
+    with pytest.raises(ValueError, match="observed outcomes"):
+        compare({"first": fit, "other": other})
+
+
 def test_labelled_subset_of_eligible_donors_is_valid_in_comparison(panel):
     fit = DifferenceInDifferences().fit(panel)
     # A custom single-donor estimator can omit its zero weights.

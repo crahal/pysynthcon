@@ -110,6 +110,36 @@ def test_multitreated_mean_with_overflowing_sum():
     np.testing.assert_equal(Panel(outcomes, 1, 2).treated, np.full(3, 1e308))
 
 
+@pytest.mark.parametrize(
+    "outcomes",
+    [
+        np.full((3, 2), -(2**53 + 1), dtype=np.int64),
+        np.full((3, 2), 2**64 - 1, dtype=np.uint64),
+        [[0.5, 2**53 + 1], [0.0, 0], [1.0, 1]],
+        pd.DataFrame({"a": [0.5, 0, 1], "b": [2**53 + 1, 0, 1]}),
+        np.full((3, 2), 2**2000, dtype=object),
+    ],
+)
+def test_panel_detects_only_integers_that_would_lose_precision(outcomes):
+    with pytest.raises(ValueError, match="integer baseline"):
+        Panel(outcomes, 1, 2)
+
+
+def test_long_integer_outcomes_can_be_centered_without_losing_unit_effects():
+    base = 2**63
+    counts = np.array([base, base, base + 2**12, base + 2**12, base, base], dtype="uint64")
+    frame = pd.DataFrame({"unit": ["c", "t"] * 3, "time": np.repeat(range(3), 2), "y": counts})
+    design = dict(unit="unit", time="time", outcome="y", treated_unit="t", treatment_time=2)
+    exact = Panel.from_frame(frame, **design)
+    assert int(exact.y[1, 0]) == base + 2**12
+    frame.loc[5, "y"] = base + 1
+    with pytest.raises(ValueError, match="integer baseline"):
+        Panel.from_frame(frame, **design)
+    frame["y"] = frame["y"] - np.uint64(base)
+    centered = Panel.from_frame(frame, **design)
+    np.testing.assert_array_equal(centered.treated - centered.control[:, 0], [0, 0, 1])
+
+
 @pytest.mark.parametrize("choice", ["treated_units", "controls"])
 def test_plural_arguments_never_split_a_treatment_or_donor_label(choice):
     # CA and its two characters all exist, so guessing would fit another design.

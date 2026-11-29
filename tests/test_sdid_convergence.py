@@ -254,3 +254,47 @@ def test_frank_wolfe_diagnostics_report_actual_objective_decrease():
     assert stopped["stopping_rule_met"]
     assert stopped["last_objective_decrease"] <= stopped["stopping_threshold"] == 1
     assert stopped["iterations"] == 2
+
+
+def test_common_pretreatment_shock_preserves_exact_mixture():
+    # Each row is exactly 1/4 donor A + 3/4 donor B in binary64. A level
+    # common to every unit cancels from the simplex objective. Keep the noise
+    # penalty fixed so its data-dependent estimate cannot change the problem.
+    donors = np.array(
+        [
+            [0, 0, 0, 0],
+            [-3, 0, 2, -3],
+            [1, -4, 5, -5],
+            [-1, -1, -5, -1],
+            [1, -5, -5, -3],
+            [-4, 3, -4, 1],
+            [3, 5, -4, 4],
+            [0, 80, 120, -80],
+        ]
+    )
+    outcomes = np.column_stack([donors, donors @ [0.25, 0.75, 0, 0]])
+    shifted = outcomes.copy()
+    shifted[0] += 1e14
+    model = SyntheticDID(noise=0, min_decrease=1e-5)
+    base = model.fit(Panel(outcomes, 4, 7))
+    fitted = model.fit(Panel(shifted, 4, 7))
+    np.testing.assert_allclose(fitted.weights, [0.25, 0.75, 0, 0], atol=1e-14)
+    np.testing.assert_array_equal(fitted.weights, base.weights)
+    assert fitted.att == pytest.approx(0, abs=1e-12)
+
+
+@pytest.mark.parametrize("exponent", [-640, 640])
+def test_outcome_units_preserve_default_sdid_weights_and_stopping(exponent):
+    outcomes = np.array([[0, 4, 3], [5, 1, 2], [3, 3, 3], [0, 20, 15]], dtype=float)
+    model = SyntheticDID()
+    base = model.fit(Panel(outcomes, 2, 3))
+    fitted = model.fit(Panel(np.ldexp(outcomes, exponent), 2, 3))
+    np.testing.assert_array_equal(fitted.weights, base.weights)
+    np.testing.assert_array_equal(fitted.time_weights, base.time_weights)
+    assert np.ldexp(fitted.att, -exponent) == base.att
+    assert np.ldexp(fitted.metadata["noise"], -exponent) == base.metadata["noise"]
+    for side in ["omega_solver", "lambda_solver"]:
+        actual, expected = fitted.metadata[side], base.metadata[side]
+        assert actual["termination_reason"] == expected["termination_reason"]
+        assert actual["iterations"] == expected["iterations"]
+        assert np.ldexp(actual["root_objective"], -exponent) == expected["root_objective"]
