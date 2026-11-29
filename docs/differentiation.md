@@ -130,3 +130,11 @@ replications and applications, not that evidence.
 ## Two reference distributions for a case study
 
 The contribution here is a reproducible comparison of established methods. Use unit reassignments to ask where the observed gap ranks among untreated places, and time shifts to test a specified effect path within a unit. PySynthCon keeps the full set of assignments or rotations, the native outcome scale and the authors’ empirical comparison alongside each result. The donor-spillover example uses the known truth to show when the identifying assumptions matter. At a nominal 5% level, the true six-point effect path was rejected 8 times in 200 clean full-pool simulations and 131 times in their contaminated counterparts. See the simulation for the paired sampling error and the prespecified distant-only analysis. [Inference designs](inference.md) · [Empirical benchmarks](replication.md) · [Simulation](https://github.com/crahal/pysynthcon/blob/main/simulated_examples/donor_spillovers.ipynb)
+
+
+The California notebook asks how its first-place rank translates into a
+probability when states could have different chances of receiving treatment.
+The complete 39 fitted assignments support any specified assignment
+distribution and sharp bounds under a pairwise probability-ratio limit.
+Reusing the same assignments makes the assumption being varied explicit.
+[Assignment sensitivity](inference.md#when-assignment-probabilities-may-differ) · [Firpo and Possebom](https://doi.org/10.1515/jci-2016-0026)

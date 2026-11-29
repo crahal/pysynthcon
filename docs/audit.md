@@ -13,6 +13,25 @@ robust SCM and differenced SCM have separate interfaces and paper citations.
 The comparison counts and backend-specific changes recorded in the dated
 audits below describe the earlier notebook lineup. [Methods](methods.md)
 
+## November 29 audit
+
+| Reproducible finding | Correction and empirical check |
+| --- | --- |
+| A common pretreatment shock of $10^{14}$ in a panel with a known 25%/75% donor mixture produced an SDID ATT of +20.26. The true effect is zero. | Form residuals from donor-minus-treated differences and scale the same Frank–Wolfe objective, penalty and stopping test together. The fitted effect is zero. Across Basque, California, Germany and Kansas, the change in the original SDID point estimates is below $8\times 10^{-12}$. |
+| Two assignments with exactly the same post/pre MSPE ratio could yield $p=1/2$ by rounding RMSPE before ranking. The same rounding could exclude an assignment exactly on the pre-MSPE cutoff. | Compare the squared fitted gaps before rounding. The synthetic tie now gives $p=1$. California’s R and Python ranks and screen counts agree with their previous complete replications. |
+| A conformal test of a known constant nonzero residual could return $p=1/40$ even though every cyclic window ties. A small imposed effect could also disappear against a large outcome level. | Impose the null on donor differences, refine the weights on the fitted simplex face and account for numerical precision when ranking scores. The constant-residual test gives $p=1$. All four Rhode Island paper p-values and all 4,206 pointwise grid decisions were reproduced. |
+| A labelled 2SISC predictor matrix could select a different nearest neighbor when only its column order changed, reversing the estimated effect from −20 to +20. Position-based event time also pooled different calendar offsets for people who skipped a survey wave. | Align predictor labels before screening and fitting. Supply `event_times` to pool irregular observations by their elapsed time. Each event-time result includes the contributing case count and weight. [Individual controls](methods.md#individual-synthetic-control-isc) |
+| An unused donor with a 10,000-unit predictor discrepancy could make the MSCMT quadratic fallback accept weights (0.5, 0.5, 0) with loss 0.08, although (0.1, 0.9, 0) matches exactly. | Check the simplex solution using the available improving donor transfers. The 50-draw Kansas ISC replication changes by less than $2\times 10^{-15}$ in its donor weights. |
+| For 1,000 donors and retained rank three, robust SCM built a 1,000-by-1,000 identity matrix to apply its ridge penalty. | Solve the same ridge problem in the retained three-dimensional basis. On a seeded 40-period panel, the maximum prediction difference compared with the full donor-space solve was below $1.5\times 10^{-15}$. [Amjad, Shah and Shen](https://jmlr.org/papers/v19/17-777.html) |
+| A California estimate missing 1994 still appeared alongside the published 1989–2000 mean. On an analytic example, omitting that year changed the mean from −15.6 to −10. | Validate the calendar required by each published comparison before reporting its difference or drawing its reference annotation. Custom observed-date windows can still be irregular. |
+| A one-unit difference between integer outcomes at $2^{53}$ could vanish on conversion to floating point. | Detect integer inputs that would lose precision during panel construction. Retain exact differences when a fitted result combines integer and floating-point series. [Data guide](data.md) |
+
+The California example also applies the single-treated-unit assignment sensitivity
+model to the original ranking. At a maximum pairwise assignment-probability
+ratio of two, the attainable tail probabilities are 1/77 through 2/40. The
+notebook exports those bounds separately from its published replication targets.
+[Inference guide](inference.md#when-assignment-probabilities-may-differ) · [Firpo and Possebom](https://doi.org/10.1515/jci-2016-0026)
+
 ## Re-audit of fits and inference designs
 
 - **A distant donor could hide an incorrect solution.** A treated series with pretreatment values `[0.9, 0]` can be matched exactly by weights 0.1 and 0.9 on donors with histories `[0, 0]` and `[1, 0]`. Adding an unused donor with history `[0, 1000]` caused the scaled solver to stop near equal weights. For post-treatment donor outcomes 0, 20 and 0 and a treated outcome of 18, that produced a spurious effect of +8. The solver now checks whether a feasible transfer between donors materially improves the original objective on the scale of the fitted donors. The exact match recovers an effect of zero. Transfers share the original iteration budget and appear in the diagnostics.
@@ -144,10 +163,11 @@ arise when equivalent objective scaling changes a nonconvex optimizer's path.
 
 ## Limits that remain explicit
 
-The generic in-space placebo rank is a diagnostic. Its actual fit has one
-more donor than each placebo fit; exchangeability alone does not make that
-asymmetric fitting procedure an exact randomization test. It is distinct
-from SDID's published placebo variance procedure.
+The default untreated-only placebo design gives the actual fit one more donor
+than each placebo fit. Its rank is descriptive. The full reassignment design
+uses equally sized pools and supports a sharp-null randomization interpretation
+under a specified assignment mechanism. SDID's published placebo variance
+procedure answers a separate question. [Inference guide](inference.md)
 
 SCUL's original full-series admissibility screen can depend on post-treatment
 values, including the treated outcome. Its regression and penalty selection

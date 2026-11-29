@@ -50,7 +50,7 @@ For your own data, `Panel.from_frame` takes unit, time and outcome columns, an e
 
 | Open the notebook | What to look for |
 | --- | --- |
-| [California · tobacco control](empirical_examples/california.ipynb) | Recover the published SDID effect of −15.6 packs per person and SE of 8.4. With the original tobacco predictors, both R Synth and the Python optimizer rank California first of 39. Their year-2000 gaps are −25.43 and −24.46 packs. |
+| [California · tobacco control](empirical_examples/california.ipynb) | Recover the published SDID effect of −15.6 packs per person and SE of 8.4. With the original tobacco predictors, both R Synth and the Python optimizer rank California first of 39. Allowing one state to be twice as likely to receive treatment puts the reassignment p-value between 0.013 and 0.050. |
 | [Basque Country · conflict](empirical_examples/basque.ipynb) | Recover the published SCM donor weights for Catalonia (0.8508) and Madrid (0.1492), and compare the GDP path with the original R fit. |
 | [West Germany · reunification](empirical_examples/germany.ipynb) | Rebuild the historical predictor specification and compare the GDP gap with the paper’s roughly US$1,600 annual loss per person (1990–2003, PPP-adjusted). |
 | [Kansas · tax cuts](empirical_examples/kansas.ipynb) | Match the authors’ ridge-augmented SCM vignette at −0.0401 log points and check all 16 quarterly effects. |

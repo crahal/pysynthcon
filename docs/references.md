@@ -57,6 +57,10 @@
     Implications for Sexual Violence and Public Health. *Review of Economic
     Studies*, 85, 1683–1715. [Article](https://doi.org/10.1093/restud/rdx065)
 
+15. Firpo, S. and Possebom, V. (2018). Synthetic Control Method: Inference,
+    Sensitivity Analysis and Confidence Sets. *Journal of Causal Inference*, 6(2).
+    [Article](https://doi.org/10.1515/jci-2016-0026)
+
 The two-stage approach is attributed to Petrillo et al.; the default follows
 their Python mean-predictor fitting specification. An explicitly selected
 MSCMT/resampling variant remains available.

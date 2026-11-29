@@ -5,6 +5,15 @@ versioning; the API may evolve during the 0.x research releases.
 
 ## [Unreleased]
 
+### Assignment sensitivity, event time and numerical corrections
+
+- Add Firpo–Possebom sensitivity bounds and user-specified assignment probabilities to full in-space reassignment tests. Plot the attainable p-value range against the probability ratio. The California notebook exports the figure and bounds and checks that a twofold assignment ratio gives a p-value interval of [1/77, 2/40].
+- Preserve exact placebo MSPE ties and inclusive pre-fit cutoffs. Correct conformal tests where high outcome levels erased the imposed effect or numerical differences among equal residual scores changed the permutation rank.
+- Calculate SDID weight updates in donor-minus-treated differences. Protect the reference line search, stopping rule and standard error across measurement units. Validate supplied inference paths on the effect scale.
+- Align labelled ISC and 2SISC predictor matrices by date and unit. Support user-specified integer event times for irregular visits and report the weight and number of observed cases at each offset. Correct a premature simplex fallback exit in MSCMT.
+- Require the full published sample window when comparing against study benchmarks. Preserve mixed integer/float treatment gaps and reject panel inputs that silently lose integer outcome differences on conversion.
+- Solve the robust SCM ridge problem in its retained singular-vector basis. Wide donor pools use a penalty matrix sized by retained rank.
+
 ### Inference and numerical audit
 
 - Add sharp-path conformal tests for outcome-matching SCM and pointwise inversion over a supplied effect grid. Return every rotation and score, null-imposed weights and residuals. Plot accepted grid candidates with optional independently sourced endpoints.
