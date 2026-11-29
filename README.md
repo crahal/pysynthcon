@@ -1,8 +1,8 @@
 <h1 align="center">
-  <a href="https://github.com/crahal/pysynthcon/blob/v0.1.0b2/empirical_examples/california.ipynb">
+  <a href="https://github.com/crahal/pysynthcon/blob/c72225e6af846a21a0bad6fc1f6dd811080dbaa6/empirical_examples/california.ipynb">
     <picture>
-      <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/crahal/pysynthcon/v0.1.0b2/docs/assets/pysynthcon-header-compact.svg">
-      <img src="https://raw.githubusercontent.com/crahal/pysynthcon/v0.1.0b2/docs/assets/pysynthcon-header.svg" width="100%" alt="PySynthCon — Synthetic control in Python. After California’s tobacco tax, cigarette sales averaged 15.6 fewer packs per person per year than its synthetic counterfactual, 1989–2000.">
+      <source media="(max-width: 720px)" srcset="https://raw.githubusercontent.com/crahal/pysynthcon/c72225e6af846a21a0bad6fc1f6dd811080dbaa6/docs/assets/pysynthcon-header-compact.svg">
+      <img src="https://raw.githubusercontent.com/crahal/pysynthcon/c72225e6af846a21a0bad6fc1f6dd811080dbaa6/docs/assets/pysynthcon-header.svg" width="100%" alt="PySynthCon. All flavours of synthetic control in python. Ten methods estimate that California sold 8.4 to 27.7 fewer packs of cigarettes per capita per year than its counterfactual in 1989–2000.">
     </picture>
   </a>
 </h1>
