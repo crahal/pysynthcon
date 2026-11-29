@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pysynthcon"
-version = "0.1.0b3"
+version = "0.1.0b4"
 description = "PySynthCon provides a common Python interface for synthetic control, SCUL, individual synthetic control, and synthetic difference-in-differences"
 readme = "README.md"
 requires-python = ">=3.10"
