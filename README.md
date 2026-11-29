@@ -16,7 +16,7 @@
 
 **[Quick start](#quick-start) · [Six worked examples](#six-worked-examples) · [Estimators](#estimators) · [Documentation](#documentation)**
 
-PySynthCon lets you fit several synthetic controls to the same panel and see how the estimated effect changes with the method or donor pool. Compare held-out pretreatment predictions, refit after excluding donors, and put published benchmarks beside the estimates that reproduce them.
+PySynthCon lets you fit several synthetic controls to the same panel and see how the estimated effect changes with the method or donor pool. Compare held-out pretreatment predictions, refit after excluding donors, and put published benchmarks beside the estimates that reproduce them. [Compact California figure](https://raw.githubusercontent.com/crahal/pysynthcon/c72225e6af846a21a0bad6fc1f6dd811080dbaa6/docs/assets/pysynthcon-header-compact.svg)
 
 ## Quick start
 
