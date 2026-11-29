@@ -133,7 +133,11 @@ jobs:
           from urllib.error import HTTPError
           from urllib.request import urlopen
 
-          expected = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in Path("dist").iterdir()}
+          # The publishing action also writes .publish.attestation files in dist/.
+          dist = Path("dist")
+          wheel, = dist.glob("*.whl")
+          sdist, = dist.glob("*.tar.gz")
+          expected = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (wheel, sdist)}
           version = os.environ["GITHUB_REF_NAME"][1:]
           project = os.environ["PYPI_PROJECT"]
           url = f"https://pypi.org/pypi/{project}/{version}/json"
