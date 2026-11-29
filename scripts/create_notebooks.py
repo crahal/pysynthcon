@@ -112,7 +112,7 @@ def build(name, title, description, reference):
                 "`python .local/reference/scripts/install_r_references.py --library .r-library` after "
                 "following [the R setup guide](../docs/reference_backends.md). "
                 "The notebook downloads immutable public data with "
-                f"**requests**, checks the reference specification, and exports {'six' if name == 'california' else 'five'} "
+                f"**requests**, checks the reference specification, and exports {'seven' if name == 'california' else 'five'} "
                 "publication figures locally as PDF, SVG and 300 dpi PNG. "
                 f"Figures, result tables and diagnostics are written under `outputs/empirical_examples/{name}/` "
                 "relative to the checkout root. "
@@ -745,6 +745,40 @@ def build(name, title, description, reference):
                 single equal start for predictor importance. R Synth uses equal and regression-based
                 starts and evaluates multiple optimizers against pretreatment outcome loss.
                 [Original MATLAB example](https://www.mit.edu/~jhainm/synthpage.html)
+            """),
+        ]
+        cells[-1:-1] = [
+            markdown("""
+                ## How much does the rank depend on equal assignment probabilities?
+
+                Proposition 99 passed by ballot initiative. The 1/39 calculation treats every
+                state as equally likely to receive it. Firpo and Possebom ask how the tail
+                probability changes if one state can be up to a given multiple as likely to
+                receive treatment as another. Use the full 39-state reassignment here.
+                [Method, section 3](https://doi.org/10.1515/jci-2016-0026)
+            """),
+            code("""
+                probability_bounds = assignments.assignment_sensitivity([1, 1.5, 2, 3])
+                probability_bounds.to_csv(output_dir / f'{name}-assignment-sensitivity.csv')
+                np.testing.assert_allclose(probability_bounds.loc[2], [1 / 77, 2 / 40])
+                display(probability_bounds.style.format("{:.4f}"))
+            """),
+            code("""
+                from pysynth import plot_assignment_sensitivity
+
+                fig, ax = plot_assignment_sensitivity(
+                    assignments, max_probability_ratio=3, alpha=0.05,
+                    title="California’s placebo rank under unequal assignment",
+                )
+                save_figure(fig, output_dir / f'{name}-assignment-sensitivity')
+                plt.show()
+            """),
+            markdown("""
+                A twofold difference in assignment probabilities allows a p-value from
+                0.0130 to 0.0500. The upper endpoint puts twice as much assignment
+                probability on California as on each other state. This sensitivity calculation
+                applies the paper’s model to Proposition 99. The study supplies the rank,
+                while the relative probabilities are assumptions.
             """),
         ]
     nb = nbf.v4.new_notebook(cells=cells)
