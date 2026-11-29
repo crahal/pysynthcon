@@ -275,3 +275,30 @@ def test_parallel_fits_report_warnings_and_failures_to_caller():
 def test_invalid_worker_count_is_rejected(panel, invalid):
     with pytest.raises(ValueError, match="n_jobs"):
         placebo_test(DifferenceInDifferences(), panel, n_jobs=invalid)
+
+
+@pytest.mark.parametrize("scale", [1.0, 2.0**-500, 2.0**500])
+def test_exact_squared_error_ties_and_equality_at_screen(scale):
+    from pysynth.results import make_estimate
+
+    class ZeroForecast:
+        def fit(self, sample):
+            return make_estimate(
+                sample,
+                "Zero forecast",
+                np.zeros(sample.n_control),
+                counterfactual=np.zeros(len(sample.times)),
+            )
+
+    # Pre/post MSPE: A = 2/4, T = 1/2 before the common rescaling.
+    # Ratios are tied even though 2 / sqrt(2) differs from sqrt(2) in float.
+    y = np.array([[0, 1], [2, 1], [2, 0], [2, 2]], dtype=float) * scale
+    panel = Panel(y, 1, 2, units=("A", "T"))
+    result = placebo_test(ZeroForecast(), panel, donor_pool="reassign")
+    assert result.table.mspe_ratio.tolist() == [2, 2]
+    assert result.rank == 2 and result.p_value == 1
+    assert result.with_pre_mspe_cutoff(2).table.eligible.all()
+    assert result.with_pre_mspe_cutoff(np.nextafter(2.0, 0)).table.eligible.tolist() == [
+        True,
+        False,
+    ]

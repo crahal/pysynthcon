@@ -5,6 +5,7 @@ from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from fractions import Fraction
+from math import fsum
 from numbers import Integral, Real
 from typing import Literal
 
@@ -25,12 +26,23 @@ def _check_cutoff(value, name):
         raise ValueError(f"{name} must be finite and positive")
 
 
-def _exact_ratio(post, pre):
-    # Compare the actual floating-point RMSPEs as exact quotients. Their
-    # ratio (or square) can exceed float range or round distinct fits to ties.
+def _mean_square(gaps):
+    # The finite input floats are binary rationals. Squaring and accumulating
+    # exactly preserves mathematical ties at a rank or pre-fit cutoff.
+    return sum(Fraction(float(gap)) ** 2 for gap in gaps) / len(gaps)
+
+
+def _mspe_ratio(post, pre):
     if pre == 0:
         return np.inf if post > 0 else 0
-    return Fraction(post) / Fraction(pre)
+    return post / pre
+
+
+def _float_ratio(ratio):
+    try:
+        return float(ratio)
+    except OverflowError:
+        return np.inf
 
 
 @dataclass
@@ -68,6 +80,82 @@ class PlaceboResult:
         """Upper-tail rank among eligible assignments, counting ties conservatively."""
         return int((self.table.eligible & self.table.at_least_treated_ratio).sum())
 
+    def _assignment_tail(self) -> pd.Series:
+        # A treated-relative screen changes when treatment is reassigned.
+        # All states need the same assignment rule for these probabilities.
+        if (
+            self.donor_pool != "reassign"
+            or (self.max_pre_mspe_ratio is not None or self.max_pre_rmse_ratio is not None)
+            or not self.table.eligible.all()
+        ):
+            raise ValueError(
+                "Assignment probabilities require an unscreened donor_pool='reassign' result"
+            )
+        return self.table.at_least_treated_ratio
+
+    def weighted_p_value(self, probabilities: pd.Series) -> float:
+        """Tail probability for a specified single-unit assignment mechanism.
+
+        Supply a Series of probabilities indexed by every unit, in any order.
+        Probabilities must sum to one and the observed assignment must have
+        positive probability. Requires unscreened reassignment fits. Under a
+        sharp null, interpretation depends on the stated assignment mechanism
+        and the same fitting rule for every assignment.
+        """
+        tail = self._assignment_tail()
+        if not isinstance(probabilities, pd.Series):
+            raise TypeError("Assignment probabilities must be a Series indexed by unit")
+        if (
+            not probabilities.index.is_unique
+            or len(probabilities) != len(tail)
+            or not tail.index.isin(probabilities.index).all()
+        ):
+            raise ValueError("Supply one assignment probability for every unit")
+        dtype = probabilities.dtype
+        if (
+            not pd.api.types.is_numeric_dtype(dtype)
+            or pd.api.types.is_complex_dtype(dtype)
+            or pd.api.types.is_bool_dtype(dtype)
+        ):
+            raise ValueError("Assignment probabilities must contain real numbers")
+        values = probabilities.reindex(tail.index).to_numpy(dtype=float, na_value=np.nan)
+        if not np.isfinite(values).all() or np.any((values < 0) | (values > 1)):
+            raise ValueError("Assignment probabilities must be finite and lie in [0, 1]")
+        total = fsum(values)
+        if abs(total - 1) > 1e-12:
+            raise ValueError("Assignment probabilities must sum to one")
+        if values[self.table.treated.to_numpy()].item() == 0:
+            raise ValueError("The observed treatment assignment must have positive probability")
+        return fsum(values[tail.to_numpy()]) / total
+
+    def assignment_sensitivity(self, probability_ratios) -> pd.DataFrame:
+        """Sharp bounds on the tail probability under unequal assignment.
+
+        For each maximum pairwise assignment-probability ratio R >= 1,
+        return the smallest and largest attainable p-values under the
+        single-treated-unit model of Firpo and Possebom (2018), section 3.
+        R is exp(phi) in their notation. R=1 gives uniform assignment.
+        Uses all assignment fits and counts upper-tail ties.
+        """
+        tail = self._assignment_tail()
+        raw = np.asanyarray(probability_ratios)
+        if raw.dtype.kind not in "iuf" or np.ma.is_masked(raw) or raw.ndim > 1 or raw.size == 0:
+            raise ValueError("Supply a scalar or nonempty vector of probability ratios >= 1")
+        ratios = np.atleast_1d(np.asarray(raw, dtype=float))
+        if not np.isfinite(ratios).all() or np.any(ratios < 1):
+            raise ValueError("Probability ratios must be finite and >= 1")
+        k = int(tail.sum())
+        others = len(tail) - k
+        # Divide by R before summing to retain finite bounds at large R.
+        lower_mass = k / ratios
+        return pd.DataFrame(
+            {
+                "probability_ratio": ratios,
+                "p_lower": lower_mass / (lower_mass + others),
+                "p_upper": k / (k + others / ratios),
+            }
+        ).set_index("probability_ratio")
+
     def with_pre_mspe_cutoff(self, multiplier: float | None) -> "PlaceboResult":
         """Screen existing fits by pre-MSPE relative to treated pre-MSPE.
 
@@ -82,12 +170,16 @@ class PlaceboResult:
         if multiplier is None:
             table["eligible"] = True
         else:
-            # Compare without squaring huge/tiny outcomes in float arithmetic.
-            power = 2 if mspe else 1
-            limit = Fraction(float(multiplier)) * Fraction(self.treated.pre_rmse) ** power
+            # Compare in squared-error units on both cutoff scales. Using
+            # sqrt(MSPE) and then squaring can exclude a fit exactly on a cutoff.
+            factor = Fraction(float(multiplier))
+            if not mspe:
+                factor **= 2
+            limit = factor * _mean_square(self.treated.effects.iloc[: self.treated.n_pre])
             table["eligible"] = [
-                treated or Fraction(pre) ** power <= limit
-                for treated, pre in zip(table.treated, table.pre_rmse)
+                treated
+                or _mean_square(self.placebos[unit].effects.iloc[: self.treated.n_pre]) <= limit
+                for unit, treated in zip(table.index, table.treated)
             ]
         fraction = table.loc[table.eligible, "at_least_treated_ratio"].mean()
         return replace(
@@ -133,7 +225,7 @@ def placebo_test(
 
     A zero pre-error gives an infinite ratio for a nonzero post-error and a
     zero ratio for a zero post-error. `table` gives both RMSPE and MSPE ratios.
-    Exact comparisons of the computed RMSPEs preserve ranks at extreme scales.
+    Ranks and cutoffs use the squared period gaps before rounding to display precision.
     """
     if not isinstance(panel, Panel):
         raise TypeError("panel must be a Panel")
@@ -208,9 +300,13 @@ def placebo_test(
     fits = dict(zip(panel.units[: panel.n_control], fitted[1:]))
 
     rows = []
+    ratios = []
     for fit in (treated, *fits.values()):
-        pre = fit.pre_rmse
-        post = _root_mean_square(fit.effects.iloc[fit.n_pre :])
+        gaps = fit.effects.to_numpy()
+        before, after = gaps[: fit.n_pre], gaps[fit.n_pre :]
+        ratios.append(_mspe_ratio(_mean_square(after), _mean_square(before)))
+        pre = _root_mean_square(before)
+        post = _root_mean_square(after)
         ratio = post / pre if pre > 0 else (np.inf if post > 0 else 0.0)
         rows.append(
             {
@@ -224,10 +320,8 @@ def placebo_test(
     table = pd.DataFrame(rows, index=units)
     table["eligible"] = True
     table["treated"] = np.arange(len(table)) == 0
-    ratios = [_exact_ratio(post, pre) for post, pre in zip(table.post_rmse, table.pre_rmse)]
     table["at_least_treated_ratio"] = [ratio >= ratios[0] for ratio in ratios]
-    with np.errstate(over="ignore", under="ignore"):
-        table["mspe_ratio"] = table.rmspe_ratio.to_numpy() ** 2
+    table["mspe_ratio"] = [_float_ratio(ratio) for ratio in ratios]
     result = PlaceboResult(
         treated, fits, table, float(table.at_least_treated_ratio.mean()), donor_pool
     )

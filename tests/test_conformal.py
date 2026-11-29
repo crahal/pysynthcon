@@ -149,3 +149,64 @@ def test_rhode_island_sc_tables_and_authors_grid_boundaries():
         grid = np.array([low - 1, low, high, high + 1]) / 100
         checks = conformal_confidence_set(single, grid, alpha=0.1)
         assert checks.accepted.tolist() == [False, True, True, False]
+
+
+def test_small_nonzero_null_is_preserved_under_large_common_outcome_shift():
+    # The null is representable in effect units. Subtracting it from the
+    # uncentered outcome instead would erase it at this common level.
+    for baseline in (0.0, 2.0**53):
+        panel = Panel(np.full((10, 2), baseline), 1, 9)
+        result = conformal_test(panel, 0.5)
+        assert result.statistic == 0.5 and result.p_value == 0.1
+        grid = conformal_confidence_set(panel, [0.0, 0.5])
+        assert grid.p_value.tolist() == [1.0, 0.1]
+        assert grid.accepted.tolist() == [True, False]
+
+
+@pytest.mark.parametrize("scale", [1.0, 2.0**-40])
+def test_solver_roundoff_in_nonzero_tied_residuals_preserves_rank(scale):
+    d = np.random.default_rng(4).integers(-10, 10, 36)
+    d[-1] = -sum(d[:-1])
+    # sum(d) == 0 makes the optimal weight on d exactly 1/4.
+    # Each true residual is +1 (in the unscaled units).
+    y = np.column_stack([np.zeros(len(d)), d, 0.25 * d + 1]) * scale
+    panel = Panel(y, 2, len(d) - 1)
+    result = conformal_test(panel)
+    assert result.p_value == 1
+    assert result.rotations.at_least_observed.all()
+    assert conformal_confidence_set(panel, [0.0]).p_value.iloc[0] == 1
+
+    # A real (small but resolvable) increase must still move the rank.
+    y[-1, -1] += 1e-6 * scale
+    assert conformal_test(Panel(y, 2, len(d) - 1)).p_value == 1 / len(d)
+
+
+def test_identified_simplex_face_is_refined_before_ranking_three_donor_fit():
+    donors = np.random.default_rng(3).integers(-6, 7, (40, 3))
+    donors[-1] = -donors[:-1].sum(axis=0)
+    truth = np.array([0.25, 0.5, 0.25])
+    # The constant residual is orthogonal to each zero-mean donor.
+    panel = Panel(np.column_stack([donors, donors @ truth + 1]), 3, 39)
+    result = conformal_test(panel)
+    np.testing.assert_allclose(result.weights, truth, atol=5e-15, rtol=0)
+    np.testing.assert_allclose(result.residuals, 1, atol=2e-14, rtol=0)
+    assert result.p_value == 1
+    assert conformal_confidence_set(panel, [0]).p_value.iloc[0] == 1
+
+
+def test_cancellation_roundoff_in_nonzero_residuals_counts_as_a_tie():
+    # The residuals are exactly 1 for every date, much smaller than the
+    # donor products whose sum produces them. Arithmetic on scores alone
+    # can lose the 30-way tie even after polishing the weights.
+    donors = np.random.default_rng(7).integers(-8, 8, (30, 4)) * 4096
+    donors[-1] = -donors[:-1].sum(axis=0)
+    observed = donors @ [0.125, 0.25, 0.25, 0.375] + 1
+    y = np.column_stack([donors, observed])
+    panel = Panel(y, 4, 29)
+    joint = conformal_test(panel)
+    assert joint.p_value == 1
+    assert (joint.rotations.roundoff_bound > 0).all()
+    assert conformal_confidence_set(panel, [0]).p_value.iloc[0] == 1
+
+    y[-1, -1] += 0.01
+    assert conformal_test(Panel(y, 4, 29)).p_value == 1 / 30

@@ -39,8 +39,8 @@ def plot_conformal_set(
 
     Pass the long table from :func:`pysynth.conformal_confidence_set`. Each accepted candidate
     has its own mark. There is no interpolation between grid values or dates.
-    Supply the ordinary SCM fit on the same panel for observed-minus-synthetic
-    point markers. The level comes from the table's `attrs["alpha"]`. Pass it
+    Supply a fit on the same panel for observed-minus-counterfactual point markers.
+    The legend identifies the fitted method; the sets retain their outcome-SCM interpretation. The level comes from the table's `attrs["alpha"]`. Pass it
     explicitly for a table read from CSV to include the level in the legend. Optional
     reference endpoints must have columns `lower`, `upper` indexed by the
     same post-treatment dates. The sets provide pointwise inference.
@@ -154,7 +154,7 @@ def plot_conformal_set(
                 edgecolors="white",
                 linewidths=0.7,
                 zorder=5,
-                label="SCM point estimate",
+                label=f"{'SCM' if estimate.method == 'SyntheticControl' else estimate.method} point estimate",
             )
         if bounds is not None:
             # A small physical offset leaves coincident grid and reference marks legible.

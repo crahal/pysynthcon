@@ -80,3 +80,17 @@ def test_invalid_plot_grid_level_and_reference_rejected(grid):
         plot_conformal_set(pd.concat([grid, grid]))
     with pytest.raises(ValueError, match="post-period"):
         plot_conformal_set(grid, reference_bounds=pd.DataFrame({"lower": [0], "upper": [1]}))
+
+
+def test_overlaid_estimator_is_labelled_with_its_actual_method(grid):
+    from pysynth import DifferenceInDifferences
+
+    panel = Panel(
+        np.column_stack([np.zeros(4), [1, 0, 2, 3]]), 1, 2, times=[2000, 2001, 2004, 2006]
+    )
+    estimate = DifferenceInDifferences().fit(panel)
+    fig, ax = plot_conformal_set(grid, estimate)
+    try:
+        assert ax.legend_.get_texts()[1].get_text() == f"{estimate.method} point estimate"
+    finally:
+        plt.close(fig)

@@ -44,23 +44,54 @@ def _real_values(values, name):
     return array
 
 
-def _interpolates(differences, weights, residuals):
+def _residual_roundoff(differences, weights):
     # Cancellation in the weighted dot product can leave a nonzero residual
     # for an exact mixture. Bound roundoff relative to each row's weighted
     # donor differences, so a common outcome shift or small measurement units
     # cannot on their own create a zero residual.
     eps = np.finfo(float).eps
-    roundoff = 2 * (np.count_nonzero(weights) + 2) * eps * (np.abs(differences) @ weights)
-    return np.all(np.abs(residuals) <= roundoff)
+    return 2 * (np.count_nonzero(weights) + 2) * eps * (np.abs(differences) @ weights)
 
 
-def _null_fit(donors, adjusted):
+def _polish_null_fit(differences, weights, residuals):
+    # Least-squares stopping tolerances are much coarser than the equality
+    # comparison in a permutation rank. On the identified simplex face,
+    # eliminate one coefficient using sum(w)=1 and solve for a correction.
+    active = np.flatnonzero(weights > np.finfo(float).eps * weights.max() * len(weights))
+    if len(active) < 2:
+        return weights, residuals
+    anchor = active[np.argmax(weights[active])]
+    others = active[active != anchor]
+    scale = max(np.max(np.abs(differences[:, active])), np.max(np.abs(residuals)))
+    if scale == 0:
+        return weights, residuals
+    # Scale before differencing to keep the least-squares design finite.
+    directions = differences[:, others] / scale - differences[:, anchor, None] / scale
+    step, *_ = np.linalg.lstsq(directions, -residuals / scale, rcond=None)
+    candidate = weights.copy()
+    candidate[others] += step
+    candidate[anchor] -= step.sum()
+    if not np.isfinite(candidate).all() or candidate.min() < 0:
+        return weights, residuals
+    candidate /= candidate.sum()
+    corrected = differences @ candidate
+    # Accept only a feasible fit whose residual norm is no worse to roundoff.
+    norm_scale = max(np.max(np.abs(corrected)), np.max(np.abs(residuals)))
+    if norm_scale:
+        old_norm = np.linalg.norm(residuals / norm_scale)
+        new_norm = np.linalg.norm(corrected / norm_scale)
+        if new_norm > old_norm * (1 + 4 * np.finfo(float).eps):
+            return weights, residuals
+    return candidate, corrected
+
+
+def _null_fit(differences):
     # Time enters symmetrically in the fit, including every null-adjusted
     # post observation. A pre-period Estimate cannot supply these residuals.
-    weights, _ = simplex_fit(donors, adjusted)
-    differences = adjusted[:, None] - donors
+    weights, _ = simplex_fit(differences, np.zeros(len(differences)))
     residuals = differences @ weights
-    if _interpolates(differences, weights, residuals):
+    weights, residuals = _polish_null_fit(differences, weights, residuals)
+    if np.all(np.abs(residuals) <= _residual_roundoff(differences, weights)):
         return weights, np.zeros_like(residuals)
     # A least-squares stopping tolerance can also hide an exact convex fit.
     # When the solver is close, ask directly for feasible interpolating
@@ -70,12 +101,14 @@ def _null_fit(donors, adjusted):
         scale = np.max(np.abs(differences), axis=1, keepdims=True)
         scaled = differences / np.where(scale == 0, 1, scale)
         equality = np.vstack([np.ones(len(weights)), scaled])
-        rhs = np.r_[1, np.zeros(len(adjusted))]
+        rhs = np.r_[1, np.zeros(len(differences))]
         feasible = linprog(np.zeros(len(weights)), A_eq=equality, b_eq=rhs, bounds=(0, None))
         if feasible.success:
             candidate = np.maximum(feasible.x, 0)
             candidate /= candidate.sum()
-            if _interpolates(differences, candidate, differences @ candidate):
+            if np.all(
+                np.abs(differences @ candidate) <= _residual_roundoff(differences, candidate)
+            ):
                 return candidate, np.zeros_like(residuals)
     return weights, residuals
 
@@ -103,6 +136,20 @@ def _block_norm(block, q):
     return score
 
 
+def _cyclic_norms(magnitudes, starts, size, q):
+    extended = np.tile(magnitudes, 2)
+    return np.array([_block_norm(extended[i : i + size], q) for i in starts])
+
+
+def _upper_tail(scores, identity, roundoff):
+    # Include relative floating-point ties as in scipy.stats.permutation_test.
+    # Each score also inherits dot-product roundoff from the residuals in its
+    # window (the triangle inequality holds for all the supported L-q norms).
+    observed = scores[identity]
+    floor = observed - abs(observed) * (100 * np.finfo(float).eps) - roundoff[identity]
+    return scores >= floor - roundoff
+
+
 def conformal_test(panel: Panel, null_effect=0.0, *, q: float = 1.0) -> ConformalResult:
     """Test a sharp effect path using every moving-block permutation.
 
@@ -113,7 +160,10 @@ def conformal_test(panel: Panel, null_effect=0.0, *, q: float = 1.0) -> Conforma
     intercept. The statistic is the L-q norm of the post-treatment residuals
     (q >= 1, including infinity). The p-value is the fraction of the T cyclic
     windows of this length with a statistic at least as large, including the
-    observed window and all ties. The paper's application uses q=1.
+    observed window and all ties. The identified simplex face is refined by
+    least squares before ranking. The comparison includes ties within 100
+    machine epsilons relative to the observed score and the residual dot-product
+    roundoff bounds reported for the two windows. The paper's application uses q=1.
 
     The sharp null specifies an effect at each post date. Finite-sample size
     control requires invariance under the selected group, as with exchangeable
@@ -133,21 +183,24 @@ def conformal_test(panel: Panel, null_effect=0.0, *, q: float = 1.0) -> Conforma
         path = np.full(panel.n_post, path.item())
     if path.shape != (panel.n_post,):
         raise ValueError("null_effect must specify one value per post-treatment date")
-    adjusted = panel.treated.copy()
-    adjusted[panel.n_pre :] -= path
-    weights, residuals = _null_fit(panel.control, adjusted)
-    n = len(adjusted)
+    # Form donor deviations first. Subtracting a small sharp-null effect
+    # from a large outcome level can round it away before the fit sees it.
+    differences = panel.treated[:, None] - panel.control
+    differences[panel.n_pre :] -= path[:, None]
+    weights, residuals = _null_fit(differences)
+    n = len(differences)
     starts = (panel.n_pre + np.arange(n)) % n
     stops = starts + panel.n_post - 1
-    magnitudes = np.tile(np.abs(residuals), 2)
-    scores = np.array([_block_norm(magnitudes[i : i + panel.n_post], q) for i in starts])
-    tail = scores >= scores[0]
+    scores = _cyclic_norms(np.abs(residuals), starts, panel.n_post, q)
+    roundoff = _cyclic_norms(_residual_roundoff(differences, weights), starts, panel.n_post, q)
+    tail = _upper_tail(scores, 0, roundoff)
     rotations = pd.DataFrame(
         {
             "window_start": panel.times.take(starts),
             "window_end": panel.times.take(stops % n),
             "wraps": stops >= n,
             "statistic": scores,
+            "roundoff_bound": roundoff,
             "at_least_observed": tail,
         },
         index=pd.RangeIndex(n, name="shift"),
@@ -184,16 +237,16 @@ def conformal_confidence_set(panel: Panel, candidates, *, alpha: float = 0.1) ->
     if grid.ndim != 1 or not len(grid) or not np.all(grid[1:] > grid[:-1]):
         raise ValueError("candidates must be a nonempty strictly increasing one-dimensional grid")
     p_values = []
-    treated = panel.treated
+    differences = panel.treated[:, None] - panel.control
     for t in range(panel.n_pre, len(panel.times)):
         rows = np.r_[0 : panel.n_pre, t]
-        donors = panel.control[rows]
-        adjusted = treated[rows].copy()
+        adjusted = differences[rows]
         for effect in grid:
-            adjusted[-1] = treated[t] - effect
-            _, residuals = _null_fit(donors, adjusted)
+            adjusted[-1] = differences[t] - effect
+            weights, residuals = _null_fit(adjusted)
             # With one tested date each absolute residual is a rotation score.
-            p_values.append(np.mean(np.abs(residuals) >= abs(residuals[-1])))
+            bounds = _residual_roundoff(adjusted, weights)
+            p_values.append(np.mean(_upper_tail(np.abs(residuals), -1, bounds)))
     p_values = np.asarray(p_values)
     result = pd.DataFrame(
         {
