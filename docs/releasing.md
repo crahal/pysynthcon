@@ -1,34 +1,40 @@
 # Publishing PySynthCon
 
-The first 0.1 beta uses the Python version `0.1.0b1` and Git tag
-`v0.1.0b1`. Readers install the distribution `pysynth-control` and import
+This 0.1 beta uses the Python version `0.1.0b2` and Git tag
+`v0.1.0b2`. Readers install the distribution `pysynthcon` and import
 `pysynth`. Charles Rahal, Anda Raluca Epure and Daniel Valdenegro are the
 software authors. Their credit appears in the wheel metadata and
 [software citation](https://github.com/crahal/pysynthcon/blob/main/CITATION.cff).
 
 ## Connect production PyPI
 
-Sign in to PyPI with the account that should own the package. Open **Publishing**
-in the account settings. Under **Add a new pending publisher**, select
-**GitHub** and enter the following values. [PyPI account publishing settings](https://pypi.org/manage/account/publishing/) · [PyPI's first-project instructions](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
+This beta uses the existing GitHub trusted publisher on the production
+PyPI project `pysynthcon`. Publishing the GitHub prerelease starts the
+upload. If PyPI reports a publisher mismatch, the project owner can verify
+the following four fields under **Manage → Publishing**.
+[Project publishing settings](https://pypi.org/manage/project/pysynthcon/settings/publishing/) · [Existing-project instructions](https://docs.pypi.org/trusted-publishers/adding-a-publisher/)
 
 | PyPI form field | Value |
 | --- | --- |
-| PyPI Project Name | `pysynth-control` |
 | Owner | `crahal` |
 | Repository name | `pysynthcon` |
 | Workflow name | `release.yml` |
 | Environment name | `pypi` |
 
-Click **Add**. GitHub's `pypi` deployment environment accepts version tags
-matching `v*`. The publish job requests a short-lived token from PyPI. Its
-first successful use creates the project under the account that registered
-the pending publisher. Future releases reuse that publisher. To change an
-existing project's publishing configuration, use the project's **Manage →
-Publishing** page. [Trusted Publishing](https://docs.pypi.org/trusted-publishers/)
+If the matching entry is missing, add it from that project page. GitHub's `pypi` deployment environment accepts version tags
+matching `v*`. The publish job exchanges its GitHub identity for a
+short-lived PyPI token.
+[Trusted Publishing](https://docs.pypi.org/trusted-publishers/)
 
-If the first release ran before you added the publisher, open **Actions**,
-select the run for the beta tag and choose **Re-run jobs → Re-run failed jobs**.
+For a future project whose name has never been registered, the account's
+**Publishing → Add a new pending publisher** form also asks for the desired
+project name. The first successful upload through that publisher creates the
+project. A registered project can have zero release files and still use its
+project-level publisher. [Pending publishers](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
+
+If the beta upload ran before you configured its publisher, open **Actions**,
+select the `release.yml` run for **v0.1.0b2** and choose **Re-run jobs →
+Re-run failed jobs**.
 This reuses the verified distribution files from the successful build job.
 The same operation is available from a terminal signed into GitHub:
 
@@ -43,7 +49,7 @@ artifacts have expired, an authorized maintainer can dispatch the workflow
 against the existing published GitHub release tag:
 
 ```bash
-gh workflow run release.yml --repo crahal/pysynthcon --ref v0.1.0b1
+gh workflow run release.yml --repo crahal/pysynthcon --ref v0.1.0b2
 ```
 
 ## Connect Read the Docs
@@ -58,14 +64,14 @@ gh workflow run release.yml --repo crahal/pysynthcon --ref v0.1.0b1
    exists** to start the first build. The GitHub integration will trigger
    subsequent builds on push. [Import instructions](https://docs.readthedocs.com/platform/stable/intro/add-project.html)
 3. Open the project’s **Versions** tab after the release tag is visible.
-   Activate and build **v0.1.0b1**. Keep **latest** active for the main branch.
+   Activate and build **v0.1.0b2**. Keep **latest** active for the main branch.
    Verify both manuals by opening the API reference and a worked example.
    An explicit beta URL gives readers a reproducible citation as the default
-   documentation evolves. [Version management](https://docs.readthedocs.com/platform/stable/versions.html) · [Latest manual](https://pysynthcon.readthedocs.io/en/latest/) · [Beta manual](https://pysynthcon.readthedocs.io/en/v0.1.0b1/)
+   documentation evolves. [Version management](https://docs.readthedocs.com/platform/stable/versions.html) · [Latest manual](https://pysynthcon.readthedocs.io/en/latest/) · [Beta manual](https://pysynthcon.readthedocs.io/en/v0.1.0b2/)
 
 ## Cut a subsequent release
 
-1. Choose a Python version using PEP 440, such as `0.1.0b2` for the second
+1. Choose a Python version using PEP 440, such as `0.1.0b3` for the next
    beta or `0.1.0` for the final release. Update the package metadata,
    runtime version, citation version and release date, changelog, and the
    versioned install examples and links. [Python version specifiers](https://packaging.python.org/en/latest/specifications/version-specifiers/)
@@ -74,7 +80,7 @@ gh workflow run release.yml --repo crahal/pysynthcon --ref v0.1.0b1
    For example, from the clean checkout:
 
    ```bash
-   VERSION=0.1.0b2
+   VERSION=0.1.0b3
    git tag -a "v$VERSION" -m "PySynthCon $VERSION"
    git push origin "v$VERSION"
    gh release create "v$VERSION" --repo crahal/pysynthcon --verify-tag \
@@ -87,21 +93,21 @@ gh workflow run release.yml --repo crahal/pysynthcon --ref v0.1.0b1
    summary for the SHA-256 digests of the wheel and source archive. The
    publish job verifies the registry files against those digests. Activate
    the release tag on Read the Docs.
-4. Verify a public install from a fresh environment. For the first beta:
+4. Verify a public install from a fresh environment. For this beta:
 
    ```bash
    python -m venv .venv-release-check
    source .venv-release-check/bin/activate
-   python -m pip install --index-url https://pypi.org/simple 'pysynth-control[plot]==0.1.0b1'
+   python -m pip install --index-url https://pypi.org/simple 'pysynthcon[plot]==0.1.0b2'
    python -m pip check
-   python -c 'import pysynth; from importlib.metadata import version; print(pysynth.__version__, version("pysynth-control"))'
+   python -c 'import pysynth; from importlib.metadata import version; print(pysynth.__version__, version("pysynthcon"))'
    ```
 
-   Both versions should read `0.1.0b1`. The release-specific PyPI JSON
+   Both versions should read `0.1.0b2`. The release-specific PyPI JSON
    lists the wheel and source archive in `urls`, including each file's
    `digests.sha256`. Original-R examples additionally require the local
    reference dependencies documented in the setup guide.
-   [PyPI release metadata](https://pypi.org/pypi/pysynth-control/0.1.0b1/json) · [Reference backends](reference_backends.md)
+   [PyPI release metadata](https://pypi.org/pypi/pysynthcon/0.1.0b2/json) · [Reference backends](reference_backends.md)
 
 Once a distribution file is on PyPI its filename cannot be reused. If a
 published file needs correction, increment the version and publish the

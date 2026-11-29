@@ -1,7 +1,7 @@
 from importlib.metadata import metadata
 from pathlib import Path
 
-distribution = metadata("pysynth-control")
+distribution = metadata("pysynthcon")
 project = "PySynthCon"
 author = distribution["Author"]
 release = distribution["Version"]

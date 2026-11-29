@@ -1,7 +1,7 @@
 # Estimator implementations and compatibility
 
 Install the beta with its optional numerical backends using
-`python -m pip install 'pysynth-control[backends]==0.1.0b1'`.
+`python -m pip install 'pysynthcon[backends]==0.1.0b2'`.
 Each estimator returns the same `Estimate` type. For statistical definitions
 and the original papers, see the [methods guide](methods.md).
 

@@ -3,8 +3,8 @@ requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "pysynth-control"
-version = "0.1.0b1"
+name = "pysynthcon"
+version = "0.1.0b2"
 description = "PySynthCon provides a common Python interface for synthetic control, SCUL, individual synthetic control, and synthetic difference-in-differences"
 readme = "README.md"
 requires-python = ">=3.10"

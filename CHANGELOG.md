@@ -3,11 +3,23 @@
 All notable changes are documented here. Versioning follows semantic
 versioning; the API may evolve during the 0.x research releases.
 
+## 0.1.0b2 — 2026-11-29
+
+The public distribution name is `pysynthcon`. Install this beta with
+`python -m pip install 'pysynthcon==0.1.0b2'` and use `import pysynth`.
+This release updates package metadata, installation examples and the
+publishing workflow. The estimators and their numerical specifications are
+the same as the preceding GitHub beta.
+
+If you installed the b1 GitHub wheel as `pysynth-control`, use a fresh
+environment or uninstall that distribution before installing `pysynthcon`.
+Both wheels provide the same Python import namespace.
+
 ## 0.1.0b1 — 2026-11-29
 
-First public beta of PySynthCon by Charles Rahal, Anda Raluca Epure, and Daniel Valdenegro.
+First GitHub beta of PySynthCon by Charles Rahal, Anda Raluca Epure, and Daniel Valdenegro.
 
-- Install the `pysynth-control` distribution and import `pysynth`. The optional Python backends now install from PyPI. The replication environment retains its original source pin.
+- The GitHub wheel used the distribution name `pysynth-control` with the `pysynth` import. The optional Python backends now install from PyPI. The replication environment retains its original source pin.
 - The source archive includes the five empirical notebooks and the spillover simulation. The manual includes the public API, identification assumptions, published benchmarks and instructions for the separately provisioned R backends.
 - This beta brings together the estimator and inference changes documented below.
 

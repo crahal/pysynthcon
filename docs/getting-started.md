@@ -1,10 +1,10 @@
 # Getting started
 
-Use Python 3.10 or later. The PyPI distribution is `pysynth-control` and the
+Use Python 3.10 or later. The PyPI distribution is `pysynthcon` and the
 Python import is `pysynth`. For the 0.1 beta and its plotting functions, run
 
 ```bash
-python -m pip install "pysynth-control[plot]==0.1.0b1"
+python -m pip install "pysynthcon[plot]==0.1.0b2"
 ```
 
 The [worked examples](examples.rst) include executed estimates and figures.

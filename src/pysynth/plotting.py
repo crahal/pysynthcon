@@ -753,9 +753,7 @@ def _matplotlib():
         import matplotlib as mpl
         import matplotlib.pyplot as plt
     except ImportError as exc:
-        raise ImportError(
-            "Plotting requires matplotlib: pip install 'pysynth-control[plot]'"
-        ) from exc
+        raise ImportError("Plotting requires matplotlib: pip install 'pysynthcon[plot]'") from exc
     return mpl, plt
 
 
