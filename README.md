@@ -40,7 +40,7 @@ fig, axes = plot_effects(fits, ylabel="GDP gap per capita (current US$, PPP-adju
 save_figure(fig, "outputs/custom/germany-effects")
 ```
 
-The mean annual GDP gaps over 1990–2003 are **−$1,297 per person with SCM** and **−$1,471 with SDID**, in current US dollars adjusted for purchasing power parity. Each gap is observed GDP per capita minus the fitted counterfactual. The notebook also reconstructs the original study’s predictor-based specification. [West Germany notebook](https://github.com/crahal/pysynthcon/blob/v0.1.0b4/empirical_examples/germany.ipynb)
+The mean annual GDP gaps over 1990–2003 are **−$1,297 per person with SCM** and **−$1,471 with SDID**, in current US dollars adjusted for purchasing power parity. Each gap is observed GDP per capita minus the fitted counterfactual. The notebook also reconstructs the original study’s predictor-based specification. [West Germany notebook](https://github.com/crahal/pysynthcon/blob/v0.1.0b4/empirical_examples/germany.ipynb) · [Interpreting SDID iteration-limit warnings](https://github.com/crahal/pysynthcon/blob/v0.1.0b4/docs/inference.md#handling-iteration-limit-warnings)
 
 For your own data, `Panel.from_frame` takes unit, time and outcome columns, an explicit treatment date and an optional donor list. The treatment date is the first affected observation. Panels are balanced and use a common onset within each panel. ISC and 2SISC also accept case-specific panels and aggregate in event time. [Prepare a panel](https://github.com/crahal/pysynthcon/blob/v0.1.0b4/docs/data.md)
 
@@ -92,7 +92,7 @@ The penalty and rank values shown above are example choices. Use `python -m pip 
 from pysynth import donor_sensitivity, select_estimator
 
 candidates = {"SCM": SyntheticControl, "SDID": SyntheticDID}
-selection = select_estimator(panel, candidates, initial_window=12, horizon=4)
+selection = select_estimator(panel, candidates, initial_window=20, horizon=4)
 print(selection.validation.summary)
 print(donor_sensitivity(panel, candidates).summary)
 ```
